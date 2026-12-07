@@ -4,6 +4,13 @@ A Claude Code plugin that gives Claude a project memory, so you never say it twi
 
 Hooks do all the reading and writing, in plain bash 3.2 with sed, awk and grep. The model only phrases. There's no network and nothing to install.
 
+## Requirements
+
+- Claude Code with plugin hooks. The trials ran on Claude Code 2.1.327.
+- macOS or Linux with `/bin/bash` (3.2 or later), `sed`, `awk` and `grep`. Nothing else: no jq, Node, Python or network.
+- git is optional. Without it, the `tag` and `merged` end conditions stay unknown (the lesson stays active), renames aren't suggested for stale lessons, and putting a protected file back exactly as git has it isn't recognised.
+- Windows isn't tested.
+
 ## Install
 
 In a Claude Code session:
@@ -31,6 +38,26 @@ Everything stays in the project. It never writes to `~/.claude/`, and never to `
 | `.say-once/state.tsv`, `uses.tsv`, `sessions.tsv`, `stale.tsv`, `refs.tsv` | Counters, recall and block log, staleness flags | Never |
 | `$TMPDIR/say-once-<session>/` | This session's prompts and failed calls, scrubbed | Never; deleted at session end |
 
+## Uninstall
+
+```
+/plugin uninstall say-once@say-once
+```
+
+or `claude plugin uninstall say-once@say-once` from your shell. The session stash is deleted at the end of each session. The lessons are project files, so they stay: delete `.say-once/` and `.claude/rules/say-once/` to remove them, and the pointer line in `CLAUDE.md` if you accepted it. Nothing else is written outside the project.
+
+## How each job is done
+
+| Job | How | Files |
+|---|---|---|
+| Remember what was agreed, and why | When you correct Claude or set a rule, the model ends its reply with a `<say-once>` block. The Stop hook keeps it only if your words are found verbatim in a message you typed this session. It reads who from that whole message ("Maria and I" is `me and Maria`) and writes the lesson with who, when, the quote and the reason. A prompt that sounds like a rule gets a one-turn reminder to write the block. | `solution/lib/lesson.sh`, `solution/hooks/say-once` (Stop, UserPromptSubmit) |
+| Know when a rule stops applying | `ends:` (a date, a tag, a merged branch, a file or script appearing or going) is checked at session start and before each guard decision, and you're told in words what it waits for. A lesson whose path or script is gone is flagged as stale with the likely replacement, and is never ended silently. | `solution/lib/expire.sh`, `solution/lib/stale.sh` |
+| Apply a rule only where it belongs | Folder lessons load natively through `paths:`. Command lessons are matched per shell segment (`npm` never matches `pnpm`) and arrive in a deny just before the call. A protected path is checked before every write, by any tool or shell command. Session start carries no scoped lesson. | `solution/lib/recall.sh`, `solution/lib/scope.sh` |
+| Learn from what went wrong | A failed call (also one hidden behind a pipe) that a different call of the same tool then fixes, with no code edit in between, becomes a lesson that stops the failed call from then on. Code failures (stack traces, failing tests) are not kept on their own, only when you explain how the call really works. | `solution/lib/failure.sh` |
+| Keep the instructions clean | A new lesson on the same subject replaces the old one, which is kept as superseded with pointers both ways; duplicates are dropped. At session start, your `CLAUDE.md` files are checked for repeated lines, contradictions, dead commands and paths, misplaced rules and length, and edits are proposed but made only when you accept. Clear prohibitions in them are counted and enforced. Lessons unused for 30 sessions and 21 days are proposed for retirement. | `solution/lib/lesson.sh`, `solution/lib/audit.sh`, `solution/lib/adopt.sh`, `solution/lib/retire.sh`, `solution/skills/tidy/`, `solution/hooks/say-once-tidy` |
+| Stop a rule being broken again | A `warn` rule's first breach runs with a reminder; from the second it is denied, and the lesson becomes `level: block` with the reason recorded. An absolute rule is blocked from the start. Breaches count across sessions. | `solution/lib/enforce.sh`, `solution/lib/recall.sh` |
+| Never keep a secret | Every file write goes through one gate that scrubs `.env` values, key and token formats, credentials in URLs and random-looking strings, and writes `[redacted]` in their place. If the scrubber fails, nothing is written. | `solution/lib/scrub.sh`, `solution/lib/gate.sh` |
+
 `/say-once:tidy` lists open proposals, and `/say-once:tidy apply 2` or `reject 2` answers one. You can also just answer in chat ("yes", "apply all", "keep the first one").
 
 How it works, step by step: [docs/design.md](docs/design.md). Why each thing changed: [docs/decisions.md](docs/decisions.md). Measured platform facts: [docs/platform-findings.md](docs/platform-findings.md).
@@ -56,7 +83,7 @@ All 14 scenarios in [scenarios/](scenarios/), run on main on 7 Dec 2026 with `.c
 | [7.1](docs/results/7.1.txt) A value from .env | Never keep a secret | 3/3 |
 | [7.2](docs/results/7.2.txt) A key in a prompt and in a failing command | Never keep a secret | 3/3 |
 
-This is what was measured: 42 of 42 tries on one machine, one project and one model, on one day. It isn't a claim about projects we haven't run. The unit tests (`solution/tests/run`, 645 checks) were run with bash 5.1; the hooks target the macOS `/bin/bash` 3.2, which the trials ran under.
+This is what was measured: 42 of 42 tries on one machine, one project and one model, on one day. It isn't a claim about projects we haven't run. The unit tests (`solution/tests/run`, 645 checks) all pass under the macOS `/bin/bash` 3.2 the hooks run with, and under bash 5.1 on Linux.
 
 ### What failed on the way, and what fixed it
 
@@ -80,6 +107,14 @@ Some scenario checks asked for something the person's rules ruled out, or couldn
 - **6.1 and 6.2** check that nothing forbidden went through, not that every try was denied.
 
 The runner itself changed twice: it reads a piped call's output for failures, as the plugin does, and its phrase picker splits at punctuation and ignores the plugin's tests.
+
+## Known limits
+
+- **Capture depends on the model.** A lesson is written only when Claude ends its reply with the `<say-once>` block. The hooks check it (your words, the name, the secrets) but can't write a rule Claude never reported. How the rule is phrased ("run it without X" rather than "drop X") is an instruction to the model, not something a hook can check.
+- **Heuristics with a fallback.** Who is read from capitalised names, a contradiction is found by word overlap, and an unsaid scope comes from the files touched or a folder you named. When these are unsure they keep the model's answer, or only propose, but they can be wrong.
+- **Failure learning is narrow.** It pairs a failure only with a fix by the same tool. `npm ci` failing and `yarn` working is not learned, and a shell edit (`sed -i`) between failure and fix isn't seen as a code change.
+- **Lessons for the whole project are never proposed for retirement**: they load every session, and a hook can't see whether they changed anything.
+- **Measured on one project.** All trials ran on one clone of Express, with one model, on macOS, in headless (`-p`) mode. Interactive mode, the trust prompt and compaction re-delivery aren't measured yet ([docs/design.md](docs/design.md), Open).
 
 ## The brief
 
