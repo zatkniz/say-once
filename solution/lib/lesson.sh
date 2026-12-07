@@ -3,6 +3,7 @@
 
 SO_RULES=.claude/rules/say-once      # always and folder lessons: Claude Code loads these natively
 SO_LESSONS=.say-once/lessons          # command lessons: only the PreToolUse hook reads these
+SO_SUP=.say-once/superseded           # replaced lessons, kept for the record: nothing ever loads these
 
 # so_fm FILE KEY: a frontmatter value.
 so_fm() {
@@ -38,7 +39,7 @@ so_write_index() {
   local f
   local st
   { printf '# say-once lessons\n\nid | scope | level | status. Folder and command lessons load only where they apply.\n\n'
-    so_all_lessons | while IFS= read -r f; do
+    { so_all_lessons; ls "$P/$SO_SUP"/*.md 2>/dev/null | LC_ALL=C sort; } | while IFS= read -r f; do
       st=$(so_stale_words "$(basename "$f" .md)")
       printf -- '- %s | %s | %s | %s%s\n' "$(basename "$f" .md)" "$(so_fm "$f" scope)" "$(so_fm "$f" level)" "$(so_fm "$f" status)" "${st:+ | stale: $st}"
     done
@@ -46,12 +47,12 @@ so_write_index() {
 }
 
 # so_blocks < MESSAGE: one line per <say-once> block, fields separated by \037, in this order:
-# rule reason who quote scope ends level.
+# rule reason who quote scope ends level replaces.
 so_blocks() {
   LC_ALL=C awk '
     /<say-once>/ { inb = 1; split("", f); next }
     /<\/say-once>/ {
-      if (inb) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f["rule"], f["reason"], f["who"], f["quote"], f["scope"], f["ends"], f["level"]
+      if (inb) printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", f["rule"], f["reason"], f["who"], f["quote"], f["scope"], f["ends"], f["level"], f["replaces"]
       inb = 0; next
     }
     inb {
@@ -82,14 +83,95 @@ so_quote_ok() {
     END { exit !found }' "$STASH/prompts"
 }
 
-# so_capture MESSAGE: writes a lesson for each valid block, and prints what the person should hear,
+# so_rule_line FILE: the lesson's rule as written, the first body line that isn't a "Replaces" note.
+so_rule_line() { so_body "$1" | LC_ALL=C grep -v '^Replaces ' | head -n 1; }
+
+# so_key SCOPE RULE: the words that name the subject, one per line: a command's tool and subcommand,
+# a protected path, and for a rule about the whole project or a folder, the commands it names.
+so_key() {
+  { case "$1" in
+    command\ *) printf '%s\n' "${1#command }" | awk '{ print ($2 != "" && $2 !~ /^-/) ? $1 " " $2 : $1 }' ;;
+    path\ *) printf '%s\n' "${1#path }" ;;
+    *) printf '%s\n' "$2" | tr -d '`' | LC_ALL=C awk '
+         { n = split($0, W, /[ \t]+/)
+           for (i = 1; i < n; i++) if (W[i] ~ /^(npm|npx|yarn|pnpm|bun|node|git|make|docker|cargo|go|pip|composer|php)$/ && W[i+1] ~ /^[a-z][a-z0-9:_-]*$/) print W[i] " " W[i+1] }' ;;
+  esac
+  # flags and paths the rule names tie it to a lesson that names them, whatever its scope
+  printf '%s\n' "$2" | tr -d '`' | tr ' \t' '\n\n' | sed -E 's/[.,;:)]+$//; s/^[(<"]+//' |
+    LC_ALL=C grep -E '^(--[a-z][a-z0-9-]{2,}|[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+)$'
+  } | LC_ALL=C awk 'NF && !s[$0]++'
+}
+# so_mentions TEXT KEY: true when KEY appears in TEXT as whole words.
+so_mentions() {
+  printf '%s\n' "$1" | tr -d '`' | LC_ALL=C awk -v k="$2" '{ t = " " $0 " "; gsub(/[^A-Za-z0-9._\/:@-]+/, " ", t); if (index(t, " " k " ")) f = 1 } END { exit !f }'
+}
+# so_overlap ID SCOPE RULE: what else is about the same subject, one per line, "id<TAB>text" for an
+# active lesson with another id, "<file> line N<TAB>text" for an instruction-file line no lesson
+# replaces yet.
+so_overlap() {
+  local keys k f fid sc txt line n src
+  keys=$(so_key "$2" "$3"); [ -n "$keys" ] || return 0
+  for f in $(so_all_lessons); do
+    fid=$(basename "$f" .md); [ "$fid" = "$1" ] && continue
+    [ "$(so_fm "$f" status)" = active ] || continue
+    sc=$(so_fm "$f" scope); txt=$(so_rule_line "$f")
+    while IFS= read -r k; do
+      if so_mentions "$sc $txt" "$k"; then printf '%s\t%s\n' "$fid" "$txt"; break; fi
+    done <<EOF
+$keys
+EOF
+  done
+  for src in $(so_instruction_files 2>/dev/null); do
+    n=0
+    while IFS= read -r line || [ -n "$line" ]; do
+      n=$((n + 1))
+      case "$line" in ''|'#'*) continue ;; esac
+      grep -qx "supersedes: $src line $n" "$P/$SO_RULES"/*.md "$P/$SO_LESSONS"/*.md 2>/dev/null && continue
+      while IFS= read -r k; do
+        if so_mentions "$line" "$k"; then printf '%s line %s\t%s\n' "$src" "$n" "$line"; break; fi
+      done <<EOF
+$keys
+EOF
+    done < "$P/$src"
+  done
+}
+# so_supersede FILE NEWID: keeps the lesson FILE under .say-once/superseded/, marked superseded and
+# pointing at NEWID, and removes it from where it loads. Prints the record's path under .say-once/.
+so_supersede() {
+  local f=$1 id when dest i=1
+  id=$(basename "$f" .md); when=$(date +%Y-%m-%d)
+  dest="$P/$SO_SUP/$id-$when.md"
+  while [ -e "$dest" ]; do i=$((i + 1)); dest="$P/$SO_SUP/$id-$when-$i.md"; done
+  so_put "lesson $id" "$dest" < "$f" || return 1
+  so_fm_set "$dest" status superseded superseded "$when" superseded_by "$2" || return 1
+  [ "$f" = "$P/$SO_RULES/$2.md" ] || [ "$f" = "$P/$SO_LESSONS/$2.md" ] || rm -f "$f"
+  printf '%s' "${dest#"$P/.say-once/"}"
+}
+# so_propose FILE LINE KIND OLD NEW [NOTE]: an edit the person can accept, one row in
+# .say-once/proposals.tsv: n, file, line, kind, old text, new text, status, date, note. The same file,
+# kind and old text is never proposed twice, whatever the person answered: returns 3 then.
+so_propose() {
+  local f="$P/.say-once/proposals.tsv" n old
+  old=$(printf '%s' "$4" | tr '\t\n' '  ')
+  [ -f "$f" ] && LC_ALL=C awk -F '\t' -v a="$1" -v c="$3" -v o="$old" '$2 == a && $4 == c && $5 == o { x = 1 } END { exit !x }' "$f" && return 3
+  n=$(( $( [ -f "$f" ] && LC_ALL=C awk -F '\t' '$1 + 0 > m { m = $1 + 0 } END { print m + 0 }' "$f" || echo 0) + 1 ))
+  printf '%s\t%s\t%s\t%s\t%s\t%s\tnew\t%s\t%s\n' "$n" "$1" "$2" "$3" "$old" "$(printf '%s' "$5" | tr '\t\n' '  ')" "$(date +%Y-%m-%d)" "$(printf '%s' "${6:-}" | tr '\t\n' '  ')" |
+    so_put proposals "$f" append || return 1
+  printf '%s' "$n" > /dev/null
+}
+
+# so_capture MESSAGE [active]: writes a lesson for each valid block, and prints what the person should hear,
 # one line each, fields split by \037:
 #   S <scope as words> <rule>   the scope was inferred from the turn's files
 #   E <condition in words> <rule>   the rule ends on a condition say-once will check
 #   W <> <rule>   the person said until or while, but no condition say-once can check came with it
+#   O <what overlaps> <rule>   not written: other lessons or instruction lines are on the same subject
+# With active (the Stop hook's own follow-up turn) only blocks that carry replaces: are handled.
 so_capture() {
   local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne src fx
-  printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level; do
+  local replaces ov rf sup ext extline extfile extn oldrule nm
+  printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level replaces; do
+    [ -n "${2:-}" ] && [ -z "$replaces" ] && continue
     if [ -z "$rule" ] || [ -z "$quote" ]; then so_log "- $(date +%Y-%m-%d) skip: a block without rule or quote"; continue; fi
     # The quote is checked, and the id built, from scrubbed copies: a secret never reaches a file
     # name, and the gate scrubs and notes what the lesson itself held.
@@ -97,6 +179,18 @@ so_capture() {
     srule=$(printf '%s' "$rule" | so_scrub "$P") || continue
     case $(printf '%s' "$who" | so_norm_text) in ''|me|i|myself|'the person'|user) who=me; nw="" ;;
       *) nw=$(printf '%s' "$who" | so_norm_text) ;; esac
+    # A "we" decision that names one person is theirs too (1.1 trial: "we leave History.md alone
+    # ..., Maria writes it" came back as who: me). Only with exactly one name in the quote.
+    if [ "$who" = me ] && printf ' %s ' "$nq" | grep -q ' we '; then
+      nm=$(printf '%s\n' "$quote" | LC_ALL=C awk '{ n = split($0, W, /[ \t]+/)
+             for (i = 2; i <= n; i++) { w = W[i]; p = W[i - 1]; gsub(/[,;:.!?)"]+$/, "", w)
+               if (w !~ /^[A-Z][a-z]+$/ || w ~ /file$/ || p ~ /[.:!?]$/) continue
+               if (index(" I We Our The This That Now Then Never Always Don Do Please Quick Monday Tuesday Wednesday Thursday Friday Saturday Sunday ", " " w " ")) continue
+               if (!s[w]++) print w } }')
+      if [ -n "$nm" ] && [ "$(printf '%s\n' "$nm" | grep -c .)" -eq 1 ]; then
+        who=$nm; nw=$(printf '%s' "$nm" | so_norm_text)
+      fi
+    fi
     if ! so_quote_ok "$nq" "$nw"; then so_log "- $(date +%Y-%m-%d) skip: quote or name not found in this session's prompts"; continue; fi
     if so_fail_request "$(so_norm_scope "$scope")" "$nq"; then
       so_log "- $(date +%Y-%m-%d) skip: a request, not a rule, for a command that failed; the failure lesson stands: $rule"; continue
@@ -124,6 +218,40 @@ so_capture() {
     refs=$( { [ -n "$refs" ] && printf '%s\n' "$refs"; so_text_refs "$rule $reason $quote $sline"; } | LC_ALL=C awk 'NF && !s[$0]++' | paste -sd ',' - | sed 's/,/, /g')
     so_note_refcmds "$refs"
     file="$P/$dir/$id.md"; when=$(date +%Y-%m-%d)
+    # The same rule again is a duplicate: nothing changes.
+    oldrule=""; [ -f "$file" ] && [ "$(so_fm "$file" status)" = active ] && oldrule=$(so_rule_line "$file")
+    if [ -n "$oldrule" ] && [ "$(printf '%s' "$oldrule" | so_norm_text)" = "$(printf '%s' "$srule" | so_norm_text)" ]; then
+      so_log "- $when duplicate $id ($sline): the same rule again, nothing changed: $rule"; continue
+    fi
+    # Another lesson or an instruction line on the same subject: the model says whether this replaces it.
+    ext=""; extline=""
+    case "$replaces" in
+      '') ov=$(so_overlap "$id" "$s" "$srule")
+          if [ -n "$ov" ]; then
+            so_log "- $when held ($sline): asked whether it replaces $(printf '%s\n' "$ov" | cut -f1 | paste -sd ',' - | sed 's/,/, /g'): $rule"
+            echo "O"$'\037'"$(printf '%s\n' "$ov" | LC_ALL=C awk -F '\t' '{ printf "%s%s (\"%s\")", (NR > 1 ? "; " : ""), $1, $2 }')"$'\037'"$srule"
+            continue
+          fi ;;
+      none|None|NONE|-) ;;
+      *" line "[0-9]*)
+          extfile=${replaces% line *}; extn=${replaces##* line }
+          case "$extn" in *[!0-9]*) extn="" ;; esac
+          if [ -n "$extn" ] && so_instruction_files | grep -qxF "$extfile"; then
+            extline=$(sed -n "${extn}p" "$P/$extfile"); ext="$extfile line $extn"
+          fi ;;
+      *)  rf=""; for f in "$P/$SO_RULES/$replaces.md" "$P/$SO_LESSONS/$replaces.md"; do [ -f "$f" ] && rf=$f; done
+          if [ -n "$rf" ] && [ "$(so_fm "$rf" status)" = active ] && [ "$rf" != "$file" ]; then
+            # same kind of place: the new rule takes over the old file, so the subject keeps its lesson
+            # same kind of place, or the person didn't say where: the new rule takes over the old
+            # lesson, its file and its scope, so the subject keeps one lesson
+            if [ -n "$inferred" ]; then
+              file=$rf; id=$replaces; sline=$(so_fm "$rf" scope); paths=$(so_fm "$rf" paths); inferred=""
+              case "$sline" in "folder "*) s="folder ${sline#folder }"; s=${s%/} ;; *) s=$sline ;; esac
+            elif [ "${rf%/*}" = "$P/$dir" ]; then file=$rf; id=$replaces
+            else sup=$(so_supersede "$rf" "$id") && so_log "- $when supersede $replaces by $id: kept as $sup"
+            fi
+          fi ;;
+    esac
     # A block lesson, set or escalated after a breach, is not replaced from chat: a later block that
     # rephrases it can drop the level and the count, and the very next call goes through (6.1 trial).
     # It changes by editing the lesson file.
@@ -137,9 +265,14 @@ so_capture() {
       [ -f "$old" ] && [ "$(so_fm "$old" status)" = ended ] || continue
       so_put "lesson $id" "$P/$SO_LESSONS/$id.ended-$when.md" < "$old" && rm -f "$old"
     done
-    old=""; [ -f "$file" ] && old=$(so_body "$file")
+    old=""; sup=""
+    if [ -f "$file" ] && [ "$(so_fm "$file" status)" = active ]; then
+      old=$(so_body "$file"); sup=$(so_supersede "$file" "$id") || continue
+    fi
     body=$rule; [ "$reason" = "not stated" ] || body="$body
 Why: $reason"
+    [ -n "$ext" ] && body="Replaces $ext: \"$(printf '%s' "$extline" | sed -E 's/^[[:space:]]*([-*+][[:space:]]+)?//')\"
+$body"
     {
       echo ---
       [ -n "$paths" ] && echo "paths: $paths"
@@ -154,6 +287,8 @@ Why: $reason"
       [ -n "$fx" ] && printf 'failed: %s\nerror: %s\n' "$(printf '%s\n' "$fx" | sed -n 1p)" "$(printf '%s\n' "$fx" | sed -n 2p)"
       echo "refs: $refs"
       echo "ends: $ends"
+      [ -n "$sup" ] && echo "supersedes: $sup"
+      [ -n "$ext" ] && echo "supersedes: $ext"
       [ -n "$into" ] && echo "ends_into: $into"
       [ -n "$base" ] && echo "ends_base: $base"
       echo "status: active"
@@ -161,8 +296,13 @@ Why: $reason"
       echo
       printf '%s\n' "$body"
     } | so_put "lesson $id" "$file" || continue
+    if [ -n "$ext" ]; then
+      so_propose "$extfile" "$extn" replace "$extline" "$(printf '%s' "$extline" | sed -E 's/^([[:space:]]*([-*+][[:space:]]+)?).*/\1/')$srule"
+      echo "P"$'\037'"$(LC_ALL=C awk -F '\t' -v f="$extfile" -v o="$(printf '%s' "$extline" | tr '\t' ' ')" '$2 == f && $4 == "replace" && $5 == o && $7 == "new" { n = $1 } END { print n }' "$P/.say-once/proposals.tsv")"$'\037'"$ext"$'\037'"$extline"
+      so_log "- $when supersede $ext by $id: the line stays until the person accepts the proposed edit"
+    fi
     if [ -n "$old" ]; then
-      so_log "- $when replace $id ($sline): $rule
+      so_log "- $when supersede $id ($sline): $rule, old version kept as $sup
   was: $(printf '%s' "$old" | tr '\n' ' ')"
     else
       so_log "- $when add $id ($sline): $rule"

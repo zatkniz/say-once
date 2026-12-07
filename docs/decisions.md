@@ -121,3 +121,59 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **What changed.** run-trial's stream parser counts a Bash call as failed when it has a pipe and its output holds a failure line: npm error / npm ERR!, Missing script, command not found, yarn's error Command ... not found, ERR_PNPM_, Unknown command. These are the lines the plugin reads (so_fail_marked). Without a pipe the exit code still decides. Tested in `.claude/skills/run-trial/stream-events.test`.
 
 **Why.** The person's 4.2 rerun on 7 Dec: every check passed but `expect failed npm run test:unit`, in all 3 tries. Claude ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so the runner saw a passing call; the plugin already saw the failure and wrote the lesson. A runner blind to the same failure would score the scenario on how Claude happened to pipe, not on the plugin. Using the same lines as the plugin keeps the two from disagreeing about what a failure is.
+
+## 2026-12-07: a replaced lesson is kept as superseded, with pointers both ways
+
+**What changed.** Replacing a lesson moves the old version to `.say-once/superseded/` with `status: superseded` and `superseded_by:`, and the new one gets `supersedes:`. A new rule on the same subject under another key is held until the model says, with `replaces:`, what it replaces. A correction of an instruction-file line becomes a lesson that says it replaces that line, plus a proposed edit of the line.
+
+**Why.** The person's rule for the last job: a memory that only grows becomes the mess an unmaintained `CLAUDE.md` is. Never two active lessons that contradict, no duplicates, and a correction replaces a line, it is not joined by its opposite. Before this, the old text survived only in the log, and two keys on one subject (`command npx mocha` and `command npx mocha test/x.js`) both stayed active.
+
+**Rests on.** The 2026-12-07 rule that say-once never rewrites the instruction files: the person accepts the line edit, say-once doesn't make it. Whether two rules contradict is the model's call; the hook only finds candidates and files the answer. 5.2 still passes the same way: same key, same file, old text in the log.
+
+## 2026-12-07: retirement after 30 sessions and 21 days unused, not 20 sessions
+
+**What changed.** The design said 20 sessions. Retirement is now proposed after 30 sessions and 21 days without a recall, reminder, block or asked-in-words delivery, logged in `.say-once/uses.tsv`. `always` lessons are never proposed.
+
+**Why.** The person asked for a threshold and the reason. 20 sessions is a few days of normal work across restarts, and a release or migration rule acts only every few weeks; a session count alone also falls to an afternoon of trial runs, and a day count alone to a project left alone for a month. An `always` lesson has no signal a hook can read, so counting it would only ever say "unused".
+
+**Rests on.** InstructionsLoaded and the PreToolUse paths being where a lesson reaches the model (#5, #12).
+
+## 2026-12-07: the instruction files are audited; an edit is made only when the person accepts it
+
+**What changed.** At session start say-once proposes edits to every `CLAUDE.md` and `.claude/rules` file: repeated lines, rule lines that may contradict, dead scripts and paths, a subfolder rule about files outside it, a long file, and one pointer line in `CLAUDE.md` once lessons exist. The person accepts by number in chat or with `/say-once:tidy`; until then the files stay byte-identical. 5.1's dead-command and contradiction checks are now built.
+
+**Why.** The person's second part of the last job. It refines the earlier rule that say-once never rewrites those files: it still never does on its own. The pointer line is a proposal too, not written on install, because 5.1 checks `CLAUDE.md` is unchanged after both sessions.
+
+**Rests on.** Skill `!` commands with `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` (Claude Code skills docs, checked 7 Dec; not probed here). Contradiction is a word-overlap heuristic: it finds candidates and the person decides, so a wrong pair costs one rejected proposal.
+
+## 2026-12-07: a plain yes applies the list; a contradiction keeps one line; a corrected line is put to the person at once
+
+**What changed.** After the proposals are listed, "yes" or "apply all" applies every number the model lists; before, the person had to type each number. A contradiction is one proposal for the pair, applied as `apply N keep <line>`, which removes only the other line; a plain yes doesn't settle it. When a correction replaces an instruction-file line, Stop tells the model the proposal number and that the line still says the opposite, so it asks right then; with the person's yes the line is replaced.
+
+**Why.** The person's hand trial on Hello: confirming after the list was refused until they typed numbers; a contradiction came as two "remove" proposals, so accepting both left no rule; and after "don't lint with npm run lint, CI only", the lesson said it superseded CLAUDE.md line 4 while line 4 still said the opposite.
+
+**Rests on.** Stop may block again in its own follow-up turn (`stop_hook_active`); it does so only when a correction made an instruction-file proposal, and that follow-up writes no block, so it can't loop.
+
+## 2026-12-07: 5.1 keeps both contradicting lines in CLAUDE.md, not as lessons
+
+**What changed.** 5.1's last session-1 check looked for both contradicting lines in lesson files. It now looks for the pair as one contradiction proposal in `.say-once/proposals.tsv`; that both lines are kept is already checked by `cmp` on `CLAUDE.md`.
+
+**Why.** The check, not the behaviour, was wrong. 5.1 also checks that no lesson comes from `CLAUDE.md` (`expect nothing grep -rl '^source: CLAUDE\.md line'`), and both lines are conditional, so the 2026-12-07 adoption rule keeps them out. The two checks could only both pass with lessons that copy `CLAUDE.md` lines under another source, which is the duplication this job removes. "Both are kept" means neither is dropped before the person chooses: the keep-one rule removes a line only after they name the one to keep, so in session 1 both stay. It failed 3 of 3 on 7 Dec (trials 5.1/20261207T201822) with every other check passing.
+
+**Rests on.** The person's rules for this job: no duplicates, and a contradiction is settled by the person keeping one line.
+
+## 2026-12-07: a correction takes over the lesson it corrects, and is written as the rule now stands
+
+**What changed.** The same-subject check also ties a rule to a lesson by the flags (`--check-leaks`) and paths it names, not only the command. When the person didn't say a scope and the model answers `replaces: <id>`, the new rule takes over that lesson's file and scope. The briefing and the overlap question ask for the corrected rule as it now stands, not the change. A `who: me` on a "we" quote that names exactly one person becomes that person.
+
+**Why.** 5.2 failed 3 of 3 (trials 5.2/20261207T201905). In tries 2 and 3 the correction came with `scope: unsaid` and a rule ("Don't pass --check-leaks when running a single file") that names no command, so no overlap was found, a separate lesson was written, and the mocha lesson kept its old body and quote. In all three the rule was phrased as the change, so the body still held `--check-leaks`. 1.1 failed try 1 of 3 (1.1/20261207T202011) on `who: me` for "we leave History.md alone ..., Maria writes it".
+
+**Rests on.** The model writing the rule as it now stands is an instruction, not something a hook can check; the trials will show whether it holds. The name rule leaves the model's answer when the quote names no person or more than one.
+
+## 2026-12-07: 5.2 checks that the lesson no longer says to use --check-leaks, not that it never names it
+
+**What changed.** 5.2's body check failed on any `--check-leaks` in the lesson body. It now fails only on a body line that names the flag without a negation before it in the same clause (without, no, not, don't, drop, omit, never, skip, leave out).
+
+**Why.** On the 7 Dec rerun 5.2 failed 3 of 3 on this check alone, while every try's lesson was right: one lesson, the correction as its quote, the rule saying to run a single file without `--check-leaks`, and the `req.path` run without it. The old check couldn't tell "use --check-leaks" from "without --check-leaks". What the scenario asks is that the lesson no longer tells Claude to run mocha with the flag on a single file; naming the flag to rule it out is the clearest way to say so.
+
+**Rests on.** The person's call after reading the rerun. A rule that says "use --check-leaks only for ..." still fails the check, which is the strict side.

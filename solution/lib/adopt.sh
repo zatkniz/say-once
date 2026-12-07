@@ -98,6 +98,8 @@ so_adopt() {
       case "$seen" in *" $id "*) continue ;; esac
       seen="$seen$id "
       lf="$P/$SO_LESSONS/$id.md"; src="$f line $line"
+      # a line the person corrected stays in the file until they accept the edit: not taken in again
+      grep -qx "supersedes: $src" "$P/$SO_RULES"/*.md "$P/$SO_LESSONS"/*.md 2>/dev/null && continue
       if [ -f "$lf" ]; then
         [ "$(so_fm "$lf" source)" = chat ] && continue
         n=$((n + 1))

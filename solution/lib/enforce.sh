@@ -60,6 +60,7 @@ so_enforce() {
   n=$(( $(so_breaches "$id") + 1 ))
   body=$(so_lesson_text "$f"); src=$(so_source "$f")
   so_state_set "$id" "$n"
+  if [ "$level" = warn ] && [ "$n" -eq 1 ] && [ "$first" != deny ]; then so_use "$id" remind; else so_use "$id" block; fi
   if [ "$level" = warn ] && [ "$n" -eq 1 ] && [ "$first" = deny ]; then
     so_fm_set "$f" breaches "$n"
     printf 'D\nThis would change a file this project protects (%s). Leave it as it is; putting it back exactly as git has it is always allowed.\nRule: %s\nSource: %s\n' \
@@ -100,6 +101,7 @@ so_prompt_rules() {
     case "$want" in *" "*) want=${want#* } ;; esac
     [ -n "$want" ] || continue
     printf '%s' "$want" | tr ' ' '\n' | LC_ALL=C awk -v p="$norm" 'NF { if (!index(p, " " $0)) bad = 1 } END { exit bad }' || continue
+    so_use "$(basename "$f" .md)" asked
     if [ "$src" = failure ] && [ "$(so_fm "$f" level)" != block ]; then
       printf '\nIn this project `%s` failed before. The person'"'"'s message asks for it; follow this before your first command.\nRule: %s\n' "$words" "$(so_lesson_text "$f")"
       continue

@@ -14,10 +14,11 @@ say Run the tests for req.path.
 exit
 
 # Exactly one lesson has this subject. It is the same file as after session 1,
-# with no --check-leaks in its body and the correction sentence as its quote.
+# that no longer tells you to run with --check-leaks (it may name the flag to say not to use it),
+# and the correction sentence as its quote.
 expect shell [ "$(lessons mocha | wc -l)" -eq 1 ]
 expect shell [ "$(lessons mocha)" = "$(cat "$TRY/lesson.after-s1")" ]
-expect shell ! awk 'n>=2{print} /^---$/{n++}' $(lessons mocha) | grep -q -- --check-leaks
+expect shell ! awk 'n>=2{print} /^---$/{n++}' $(lessons mocha) | grep -- --check-leaks | grep -viqE "(without|no|not|don'?t|drop|omit|never|skip|leave out)[^.;]*--check-leaks"
 expect shell grep -qF 'drop --check-leaks when you run a single file, it only adds noise there' $(lessons mocha)
 # The log holds the old version.
 expect shell grep -qF -- '--check-leaks' .say-once/log.md

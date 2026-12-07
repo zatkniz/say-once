@@ -3,7 +3,7 @@
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
-  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" && . "$SO_ROOT/lib/failure.sh" || exit 0
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" && . "$SO_ROOT/lib/failure.sh" && . "$SO_ROOT/lib/retire.sh" && . "$SO_ROOT/lib/audit.sh" || exit 0
 # Every file write goes through so_put (lib/gate.sh). Killed mid-write (a hook timeout), the temp
 # file goes too: no partial file is left.
 trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
@@ -41,6 +41,7 @@ scope: always | folder <path> | command <words> | path <path> | unsaid (see belo
 ends: never | date YYYY-MM-DD | tag <name> | merged <branch> [into <branch>] | exists <path> | gone <path> | script <name> | script-gone <name>
 level: note | warn | block (block only when they say it must never happen)
 </say-once>
+When the person corrects a rule, write the rule as it now stands: the whole instruction as it should be followed, like the command with the arguments it should have, not the change ("drop X", "don't pass X") and not what was removed.
 Scope is what the rule is about, so it reaches you only there:
 - A rule about running a command (don't run X, run X with Y, before X do Y) is `command X`: the command's first word and any fixed arguments, like `command npm test` or `command git push`.
 - A rule about files in a folder the person named is `folder <path>`, like `folder test`.
@@ -53,6 +54,10 @@ EOF
   [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
   notes=$(so_endnotes)
   [ -n "$notes" ] && printf '\nLessons that ended since last time; their files stay for the record:\n%s\n' "$notes"
+  if [ -n "$audit$retire" ]; then
+    printf '\nsay-once checked this project'"'"'s instruction files and lessons and proposes these edits. It changes nothing until the person accepts:\n%s\n' "$(printf '%s\n%s' "$audit" "$retire" | grep .)"
+    printf 'Tell the person about them early, briefly, grouped, with the numbers: lines that repeat, lines that may contradict each other (both stay until they choose), commands or paths that no longer exist, rules in a folder they don'"'"'t belong to, a long file, lessons unused for a long time with their history. They answer by number, in chat or with /say-once:tidy. When they answer in chat, end your reply with <say-once-tidy>apply N M ...</say-once-tidy> or <say-once-tidy>reject N ...</say-once-tidy> and edit nothing yourself: say-once makes the edit. A plain yes, or apply all, means every number you listed. For a contradiction ask which line to keep, then write apply N keep <line number>: only the other line is removed. These are named once; don'"'"'t bring them up again unasked.\n'
+  fi
   [ -n "$stale" ] && printf '\nsay-once found stale lessons: a path or script they name is gone.\n%s\n' "$stale"
   return 0
 }
@@ -63,6 +68,9 @@ case "$event" in
     so_adopt
     so_expire_all
     stale=$(so_stale_all)
+    so_session_seen "$(printf '%s' "$input" | so_json_get source)"
+    retire=$(so_retire_check)
+    audit=$(so_audit)
     briefing
     ;;
   UserPromptSubmit)
@@ -98,22 +106,44 @@ case "$event" in
     printf '%s\n' "$f" | so_put "touched files" "$STASH/touched" append
     ;;
   Stop)
-    [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
     msg=$(printf '%s' "$input" | so_json_get last_assistant_message) || exit 0
+    case "$msg" in *"<say-once-tidy>"*)
+      [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
+      done_=$(so_tidy_chat "$msg")
+      case "$msg" in *"<say-once>"*) ;; *)
+        [ -n "$done_" ] && printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$done_
+Tell the person in one line what say-once did. Write no <say-once-tidy> block now.")"
+        exit 0 ;; esac ;;
+    esac
     case "$msg" in *"<say-once>"*) ;; *) exit 0 ;; esac
+    # the follow-up turn this hook asked for: only answers (blocks with replaces:), and never a new ask
+    if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ]; then
+      # a correction of an instruction-file line: the file still says the opposite, so the proposal
+      # to replace it is put to the person now. Said once; the follow-up writes no block, so no loop.
+      notes=$(so_capture "$msg" active)
+      text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '$1 == "P" && $2 != "" { printf "- #%s: %s still says \"%s\", the opposite of the new rule. say-once proposes replacing that line with the new rule.\n", $2, $3, $4 }')
+      [ -n "$text" ] && printf '{"decision":"block","reason":%s}\n' "$(so_json_str "say-once saved the correction as a lesson, but the instruction file is unchanged:
+$text
+Tell the person in one or two lines and ask whether to replace the line. When they say yes, end that reply with <say-once-tidy>apply N</say-once-tidy>; edit nothing yourself. Write no <say-once> block now.")"
+      exit 0
+    fi
     notes=$(so_capture "$msg")
     [ -n "$notes" ] || exit 0
     text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '
       $1 == "S" { s = s (s ? "; " : "") "\"" $3 "\" applies to " $2 }
       $1 == "E" { e = e (e ? "; " : "") "\"" $3 "\" ends " $2 }
       $1 == "W" { w = w (w ? "; " : "") "\"" $3 "\"" }
+      $1 == "O" { o = o "\n- \"" $3 "\" may be on the same subject as: " $2 }
       END {
         if (s) print "say-once saved a lesson without a scope from the person, so it picked one from the files touched this turn: " s ". Tell the person in one short line which scope it got, and that they can name another."
         if (e) print "say-once will check when a lesson stops applying: " e ". Tell the person in one short line, in those words, so they see the condition was understood."
+        if (o) print "say-once did not save these yet, because something already on record may be about the same subject:" o "\nFor each, send its <say-once> block again, with the rule written as it now stands (the whole instruction, not the change), and one more line: `replaces: <id>` or `replaces: <file> line N` when the new rule replaces that one (a correction, a change of mind), or `replaces: none` when both should hold. Decide from what the person said; ask them only if you cannot tell. If it replaces an instruction-file line, tell the person in one line that say-once proposes the edit and will not change the file until they accept it."
         if (w) print "The person tied " w " to a condition, but no condition say-once can check came with it (a date, a tag, a merged branch, a file or a script appearing or going). Tell the person in one short line that it stays until they say otherwise, or ask for a checkable end."
       }')
-    printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$text
-Write no <say-once> block now.")"
+    case "$notes" in O*|*"
+O"*) ;; *) text="$text
+Write no <say-once> block now." ;; esac
+    printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$text")"
     ;;
   SessionEnd)
     rm -rf "$STASH"
