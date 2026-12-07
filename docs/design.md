@@ -18,6 +18,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/lessons/<id>.md` | Lessons scoped to a command | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
+| `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
 | `CLAUDE.md` | Its own content, minus adopted rules, plus one pointer line | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
@@ -152,10 +153,12 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 **Interpreter:** `/bin/bash` 3.2 with sed, awk and grep, the only set guaranteed on the judges' machine (#4). Node exists here only because Claude Code came from npm. python3 can be an install-prompt stub, and jq is missing on many Linux machines (#4). JSON input is read with a small awk string extractor that handles escaped quotes, since commands arrive with them (#11). It is used even where jq exists, so every machine takes the same path. No `set -e`; blocking paths trap errors to `exit 0`.
 
-**Scrubber:**
-- **Key patterns:** `./check`'s key patterns.
-- **`.env` values:** any value of 8 or more characters from the project's `.env` and `.env.*` files.
-- **Where it applies:** every write, including stashes, the log and state. A write goes to a temp file, then `mv`, only after the scrub succeeds.
+**Scrubber and write gate:**
+- **One gate.** `so_put` in `lib/gate.sh` is the only code that writes a file: lessons, the index, the log, the health log and every stash file. It scrubs the text, refuses a file name the scrubber would change, writes a temp file next to the target and `mv`s it in place. A hook killed mid-write removes its temp file. A test fails if any other code writes to the project or the stash.
+- **What it removes:** every value from the project's `.env` and `.env.*` files (8 or more characters whatever the name; 4 to 7 when the name says secret, as a whole word), private key blocks across lines, the usual key and token formats, credentials in URLs, `NAME=value` when the name says secret, and runs of 24 or more characters that look random (upper, lower and digits, high entropy; hex, UUIDs and paths stay).
+- **On a hit** the secret becomes `[redacted]` and the rest is kept, so a lesson about a secret survives without it. The health log names what was found.
+- **`.env` values** are read inside the scrubber's awk and never leave it: no argument, variable, output or log line holds one. An unreadable `.env` fails the scrub, so nothing is written, and the health log says so.
+- **Where it applies:** every write, including stashes, the log and state. Lesson ids are built from the scrubbed rule.
 
 ## Open (not measured, probe before building on it)
 

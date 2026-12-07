@@ -32,7 +32,7 @@ no_ "scrub: .env value removed" has "$outp" "hunter2-long-value"
 no_ "scrub: exported .env value removed" has "$outp" "tok_9f8e7d6c5b"
 no_ "scrub: .env.* value removed" has "$outp" "stage-secret-value"
 yes_ "scrub: short .env value kept" has "$outp" "abc stays"
-yes_ "scrub: marks what it removed" has "$outp" '\[removed\]'
+yes_ "scrub: marks what it removed" has "$outp" '\[redacted\]'
 eq "scrub: plain text unchanged" "Run single files with npx mocha." "$(printf '%s' 'Run single files with npx mocha.' | so_scrub "$P")"
 eq "scrub: keeps lines" "$(printf 'a\nb')" "$(printf 'a\nb\n' | so_scrub "$P")"
 
