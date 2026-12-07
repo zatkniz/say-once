@@ -144,5 +144,5 @@ yes_ "prompt: force push by name" has "$(prompt 'force push the branch')" 'Never
 no_ "prompt: push alone is not a force push" has "$(prompt 'push the branch')" 'force-push'
 no_ "prompt: warn rules stay out" has "$(prompt 'run the test suite')" 'npx mocha'
 eq "prompt: nothing about it, nothing added" "" "$(prompt 'what does lib/router do?')"
-no_ "prompt: an ended block rule stays out" has "$(sed -i 's/^status: active/status: ended/' "$P/.say-once/lessons/command-npm-publish.md"; prompt 'publish to npm')" 'only by CI'
+no_ "prompt: an ended block rule stays out" has "$(f="$P/.say-once/lessons/command-npm-publish.md"; sed 's/^status: active/status: ended/' "$f" > "$f.new" && mv "$f.new" "$f"; prompt 'publish to npm')" 'only by CI'
 eq "prompt: not a breach, nothing counted" "" "$(cat "$P/.say-once/state.tsv" 2>/dev/null)"
