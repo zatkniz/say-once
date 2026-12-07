@@ -16,7 +16,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 |---|---|---|
 | `.claude/rules/say-once/<id>.md` | Lessons scoped to a folder, or to always | Claude Code loads them natively: `paths:` lessons on a matching read (#5), unscoped ones at launch. Only `paths` is read from frontmatter and the frontmatter is stripped, so the metadata costs no context. |
 | `.say-once/lessons/<id>.md` | Lessons scoped to a command | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
-| `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | Printed at session start (#3). Short by design. |
+| `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
 | `CLAUDE.md` | Its own content, minus adopted rules, plus one pointer line | See Adoption. |
@@ -31,7 +31,7 @@ Flat `key: value` frontmatter so bash can parse it (#4); `paths` as a one-line c
 ```markdown
 ---
 paths: examples/**
-id: examples-need-acceptance-test
+id: folder-examples
 scope: folder examples/
 level: warn
 who: me and Maria
@@ -49,6 +49,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 ```
 
 - `scope`: `always`, `folder <path>` or `command <first token> [args]`.
+- `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first words of the rule>`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
 - `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
@@ -66,11 +67,13 @@ rule: ...
 reason: ...
 who: me | <name from the message>
 quote: ...
-scope: always | folder <path> | command <cmd>
+scope: always | folder <path> | command <cmd> | unsaid
 ends: never | date ... | merged ...
 level: note | warn | block
 </say-once>
 ```
+
+**Unsaid scope.** The model writes `scope:` only when the person said where the rule applies, and `unsaid` otherwise. The Stop hook then infers it from the files read or edited in that turn (PostToolUse stashes them, UserPromptSubmit clears the list): their deepest common folder, or `always` when there is none or no file was touched. It then returns `decision: block` with the scope it picked, so the model tells the person in one more short line (#12).
 
 The Stop hook takes it from `last_assistant_message`, which is complete (#9); the transcript is not read for the final reply (#9). It writes only if:
 1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session;
@@ -83,9 +86,9 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 
 ## Recall: three channels
 
-1. **Session start:** the index, plus lessons written or moved since the last start, printed in SessionStart stdout (#3). That covers new unscoped lessons, which don't load until next launch (#6).
-2. **Folder:** native `paths:` loading on a matching Read, Write or Edit (#5). It arrives after the tool call (#7), so for Write to a new file in that folder, PreToolUse adds the folder lesson first.
-3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||` and `|`, outside quotes. It strips leading `VAR=value`, then matches the first token, so `npm` never matches `pnpm`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string.
+1. **Session start:** the capture instruction and a count of scoped lessons, printed in SessionStart stdout (#3). No scoped lesson, id or index line. `always` lessons load natively at launch (#5).
+2. **Folder:** native `paths:` loading on a matching Read or Write (#5, #12), which arrives after the call. Before the first Write or Edit in that folder, if `InstructionsLoaded` hasn't reported the lesson loaded yet this session, PreToolUse denies the call once with the lesson. PreToolUse context would also arrive after the call (#12), so only a deny comes before it.
+3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A match is denied with the lesson, before the command runs: once per session for `note` and `warn`, every time for `block`.
 
 **Expiry** is evaluated at session start and before each guard decision:
 - **date:** `date`;
@@ -136,17 +139,18 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 | Event | Does |
 |---|---|
-| SessionStart | Sweeps old stashes, adopts, checks expiry and staleness, prints briefing, index and new or moved lessons. Re-prints the capture instruction after compaction. |
-| UserPromptSubmit | Stashes the scrubbed prompt. Pattern net, one-turn reminder. |
-| PreToolUse `Bash` | Matches command lessons per segment: reminder, escalation, deny. |
-| PreToolUse `Write\|Edit` | Folder lesson before a new file. Denies for `block`-level folder lessons. |
+| SessionStart | Sweeps old stashes, adopts, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
+| UserPromptSubmit | Stashes the scrubbed prompt, clears the turn's file list. Pattern net, one-turn reminder (#12). |
+| PreToolUse `Bash` | Matches command lessons per segment and denies with the lesson: once, or every time for `block`. |
+| PreToolUse `Write\|Edit` | Denies the first write in a folder once with its lesson, unless it already loaded natively. |
+| PostToolUse `Read\|Write\|Edit` | Stashes the touched file for scope inference. |
 | PostToolUseFailure `Bash` | Stashes the scrubbed failure. |
 | PostToolUse `Bash` | Pairs a success with a stashed failure and writes a failure lesson. |
-| InstructionsLoaded | Counts uses of native lessons in `state.tsv`. |
-| Stop | Verifies the block, scrubs it, writes or replaces the lesson, updates index and log. |
+| InstructionsLoaded | Marks a native lesson as delivered this session. Counts uses in `state.tsv`. |
+| Stop | Verifies the block, scrubs it, infers an unsaid scope, writes or replaces the lesson, updates index and log, asks the model to tell the person an inferred scope. |
 | SessionEnd | Deletes the session stash. |
 
-**Interpreter:** `/bin/bash` 3.2 with sed, awk and grep, the only set guaranteed on the judges' machine (#4). Node exists here only because Claude Code came from npm. python3 can be an install-prompt stub, and jq is missing on many Linux machines (#4). JSON input is read with a small awk string extractor that handles escaped quotes, since commands arrive with them (#11). jq is used instead when `command -v jq` finds it. No `set -e`; blocking paths trap errors to `exit 0`.
+**Interpreter:** `/bin/bash` 3.2 with sed, awk and grep, the only set guaranteed on the judges' machine (#4). Node exists here only because Claude Code came from npm. python3 can be an install-prompt stub, and jq is missing on many Linux machines (#4). JSON input is read with a small awk string extractor that handles escaped quotes, since commands arrive with them (#11). It is used even where jq exists, so every machine takes the same path. No `set -e`; blocking paths trap errors to `exit 0`.
 
 **Scrubber:**
 - **Key patterns:** `./check`'s key patterns.
@@ -155,7 +159,6 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 ## Open (not measured, probe before building on it)
 
-- **PreToolUse and UserPromptSubmit context.** Whether context from these reaches the model (#3). The reminder level, the second net and the folder lesson before Write all depend on it.
 - **Load order.** Whether `CLAUDE.md` loads before or after SessionStart, and whether an edit to it triggers a change reminder.
 - **Compaction.** What SessionStart `source` it gives, and whether the instruction is re-delivered.
 - **Denies and failures.** Deny on Write/Edit. Whether a hook-denied call fires PostToolUseFailure, which would feed the failure learner its own denies.

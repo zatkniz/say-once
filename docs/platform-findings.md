@@ -133,6 +133,19 @@ A successful Bash call's PostToolUse carries `tool_response` with `stdout`, `std
 
 **Not measured:** failures of non-Bash tools, and interrupted commands (`is_interrupt: true`).
 
+## 12. Does context from UserPromptSubmit and PreToolUse reach the model, when, and what does a Stop block do?
+
+**Answer:** both reach it. UserPromptSubmit context arrives with the prompt. PreToolUse context arrives with the tool's result, after the call has run. A native `paths:` rule also loads on a Write to a new file, again after the write. A Stop `decision: "block"` makes the model write one more reply.
+
+**Evidence:** Claude Code 2.1.327, same flags as above, 7 Dec 2026, one headless run each, in `nsit-lab/app`.
+- A probe plugin returned `additionalContext` with a random codeword from UserPromptSubmit and from PreToolUse on Bash. The model named both codewords and their sources. The transcript shows them as system reminders: "UserPromptSubmit hook additional context: ..." next to the prompt, and "PreToolUse:Bash hook additional context: ..." after the `ls lib` result.
+- The same Stop hook returned `decision: "block"` with a reason when `stop_hook_active` was false. Stop then fired twice. The transcript holds "Stop hook feedback:" with the reason as a user turn, and the model replied once more.
+- A rule with `paths: examples/**` loaded when the model wrote `examples/zz-probe/index.js` without reading anything first. `InstructionsLoaded` gave `load_reason: path_glob_match`, `globs: ["examples"]` and `trigger_file_path` set to the new file. The rule text appears in the transcript after the Write.
+
+**Design:** a lesson that must arrive before a call can't travel as PreToolUse context. It travels in a deny (#10). Context is fine for reminders that may arrive late, like the second net. A Stop block can ask the model to tell the person something after a lesson is written.
+
+**Not measured:** interactive mode; how a Stop block looks on the person's screen; PostToolUse context.
+
 ## Not measured at all
 
 - Interactive sessions, including the workspace trust prompt on a fresh folder.
