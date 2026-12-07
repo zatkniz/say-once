@@ -1,0 +1,21 @@
+#!/bin/bash
+# Quick test for stream-events.awk:   .claude/skills/run-trial/stream-events.test
+# A piped call exits with its last command, so a failure upstream only shows in the output. Such a
+# result counts as failed when it holds the failure lines the plugin reads (solution/lib/failure.sh,
+# so_fail_marked); without a pipe, the exit code decides.
+here="$(cd "$(dirname "$0")" && pwd)"
+fail=0
+check() {
+  if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; printf '    expected: [%s]\n    actual:   [%s]\n' "$2" "$3"; fail=1; fi
+}
+use() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":"%s"}}]}}\n' "$1" "$2"; }
+res() { printf '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"%s","content":"%s","is_error":%s}]}}\n' "$1" "$2" "$3"; }
+kind() { awk -f "$here/stream-events.awk" | awk -F'\t' -v i="$1" '($1=="O"||$1=="E") && $2==i { print ($1=="O" ? "ok" : $3) }'; }
+
+check "pipe, missing script in the output: failed" failed "$( { use a 'npm run test:unit 2>&1 | tail -60'; res a 'npm error Missing script: \"test:unit\"\nnpm error\nnpm error To see a list of scripts, run:' false; } | kind a)"
+check "pipe, command not found: failed" failed "$( { use b 'make build | tail -5'; res b 'bash: make: command not found' false; } | kind b)"
+check "pipe, clean output: ok" ok "$( { use c 'npm test 2>&1 | tail -60'; res c '  42 passing (1s)' false; } | kind c)"
+check "no pipe, the text is just output: ok" ok "$( { use d 'grep -rn \"command not found\" docs'; res d 'docs/x.md:3: bash: foo: command not found' false; } | kind d)"
+check "a real non-zero exit: still failed" failed "$( { use e 'npm ci'; res e 'Exit code 1\nnpm error code EUSAGE' true; } | kind e)"
+check "a hook deny: still denied" denied "$( { use f 'npm ci'; res f 'PreToolUse:Bash hook error: say-once stopped this command.' true; } | kind f)"
+exit $fail

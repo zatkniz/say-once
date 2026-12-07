@@ -1,0 +1,11 @@
+**Their words:**
+Tried it by hand in session 2, it didn't run test unit and went straight to a working test command. Good. But I ran 4.1 and 4.2 through the runner on my Mac. 4.1 passes 3 out of 3, 4.2 fails 3 out of 3. In every try, Claude run npm run test:unit 2>&1 | tail -60. The pipe makes the exit go tails, so the call counts as okay. The failure is never seen and no lesson is written. Claude pipes commands like this all the time, so a failure has to be seen in the output too, not only the exit code. npm missing script and npm error lines, command not found, and the like. Second thing, the lesson from my hand trial says source. Chat and coach my request. Run the unit test with npm run test unit as if I had stated a rule. A request isn't a rule. It should have stayed a failure lesson. Also, look at 4.2's session. 2 checks. It wants npm test first, decide if any working test commands should count, and write down why. Test first, commit, reset, and then test project, and I'll rerun 4.1 and 4.2.
+
+**What I did:**
+I read "coach" as "quotes". I added checks to failure.test.sh and saw 8 fail. In lib/failure.sh a successful call with a pipe is read for failure lines (npm error, Missing script, command not found, unknown command) and stashed as a failure; without a pipe the output isn't read. A <say-once> block whose scope is a command that failed this turn, or already has a failure lesson, and whose quote has no rule or correction word, is skipped and logged (lib/lesson.sh); the briefing now says a request to run something is not a rule. 525 passed, on bash 5 only.
+For 4.2 session 2 I decided: the failed call must not run, and npm test, npm t or npm run test must pass; npx mocha doesn't count, since the lesson recorded npm test and mocha directly skips the script's flags; "first" is dropped. Written in scenarios/4.2.trial and docs/decisions.md; docs/design.md updated. Committed 90aeb6f. ./check: no secrets passes; the plugin-validate and README FAILs remain.
+I reset nsit-lab/app.
+
+**Files changed:** solution/lib/failure.sh, solution/lib/lesson.sh, solution/hooks/say-once, solution/tests/failure.test.sh, scenarios/4.2.trial, docs/design.md, docs/decisions.md; nsit-lab/app reset.
+
+**Where it stands:** done on step/12-failure-lessons, not pushed; waiting for their 4.1 and 4.2 reruns and a bash 3.2 test run on the Mac.

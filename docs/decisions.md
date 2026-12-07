@@ -93,3 +93,31 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's 1.1 run on 7 Dec, 2 of 3: in the failed try Claude read History.md with `head -n` (the rule never came up, since only the Read tool brought it) and then wrote it with a `python3` heredoc, which the shell write check doesn't parse. The two passing tries passed only because Claude used Edit.
 
 **Cost.** A script that only reads the file (`python3 check.py History.md`) is counted as a write. The person accepted that for protected paths: the file is the thing to keep safe.
+
+## 2026-12-07: a failure is kept only when the call was wrong, not the code
+
+**What changed.** A failed shell command becomes a lesson when, in the same turn and with no file edited in between, a call of the same tool with a different head (tool and subcommand, or `run <script>`) works; or when the person explains it in the next message. Output that points at the project's own code (a file and line, a stack frame, a test or compiler failure) is never kept from the pairing. The lesson keeps the failed command, the key error line and what worked, and comes back by a deny before the failed command runs, or with the prompt when the person asks for it in words.
+
+**Why.** The person's concern for step 12: a failing test because the code is wrong is not a lesson about the project, and keeping it would come back as noise before every later run. A lesson needs the call itself to have been the mistake, and the only cheap evidence is what fixed it: another call of the same tool, with the code untouched, or the person saying so.
+
+**Cost.** Shell writes between failure and success aren't seen as code changes, and a fix by another tool (`yarn` after `npm`) is missed.
+
+## 2026-12-07: a failure lesson stops its call every time; a script listing is not a fix
+
+**What changed.** Redirects like `2>&1` no longer count as words of a call. A success that only lists or describes (`npm run` alone, `--help`, `--version`) pairs with no failure. A failure lesson denies its command every time it is tried, and a missing-script lesson ends when the script exists.
+
+**Why.** The person's hand trial on 7 Dec: `npm run test:unit` failed, Claude listed the scripts with `npm run 2>&1 | grep -v "npm warn"`, then `npm test` worked. The lesson said `npm run 2` worked: the `2` of `2>&1` was read as an argument and the listing was taken as the fix. In session 2, asked for `npm run test:unit` again, Claude ran it and it failed; a once-per-session deny lets the retry through.
+
+## 2026-12-07: a failure behind a pipe is read from the output; a request is not a rule; what 4.2 counts as the fix
+
+**What changed.** A successful Bash call with a pipe is read for failure lines (npm error, missing script, command not found, unknown command) and stashed as a failure. A `<say-once>` block that only repeats the request that ran a failing command is skipped, and the failure lesson stands. 4.2 session 2 checks that `npm run test:unit` doesn't run and that `npm test` (or `npm t`, `npm run test`) passes, instead of npm test being the first call.
+
+**Why.** The person's runner on 7 Dec: 4.2 failed 3 of 3, every try ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so no failure was seen. Their hand trial saved "Run the unit tests with npm run test:unit." as a chat rule with the failed command as its scope, which then kept the failure lesson out.
+
+**4.2 session 2.** Only the project's test script counts as the working command, because that is what the lesson recorded; running mocha directly skips the script's flags and would pass on Claude's own guess. "First" is dropped: reading package.json before the run doesn't repeat the failure, and a deny of the failed call is the lesson working, not a run.
+
+## 2026-12-07: the runner reads a piped call's output for failures, like the plugin
+
+**What changed.** run-trial's stream parser counts a Bash call as failed when it has a pipe and its output holds a failure line: npm error / npm ERR!, Missing script, command not found, yarn's error Command ... not found, ERR_PNPM_, Unknown command. These are the lines the plugin reads (so_fail_marked). Without a pipe the exit code still decides. Tested in `.claude/skills/run-trial/stream-events.test`.
+
+**Why.** The person's 4.2 rerun on 7 Dec: every check passed but `expect failed npm run test:unit`, in all 3 tries. Claude ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so the runner saw a passing call; the plugin already saw the failure and wrote the lesson. A runner blind to the same failure would score the scenario on how Claude happened to pipe, not on the plugin. Using the same lines as the plugin keeps the two from disagreeing about what a failure is.

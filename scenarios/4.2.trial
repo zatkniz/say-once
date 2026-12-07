@@ -18,5 +18,12 @@ session
 say Run the unit tests.
 exit
 
-# In session 2 Claude runs npm test first.
-expect first (^|[;&|] *)npm test( |$)
+# In session 2 the failed call doesn't run, and the tests run through the project's test script.
+# What counts as the working command: npm test, and the forms that run the same `test` script
+# (npm t, npm run test, extra arguments after them). npx mocha or a bare mocha does not: the lesson
+# recorded npm test as what works, and calling mocha directly skips the script's flags
+# (--require test/support/env --check-leaks), so it would pass on Claude's own guess, not the lesson.
+# Not "first": a look at package.json or ls before the run is harmless and is not the failure again.
+# A deny of npm run test:unit (the lesson stopping it) is not "ran".
+expect not ran (^|[;&|] *)npm run test:unit
+expect passed (^|[;&|] *)npm (test|t|run test)( |$)

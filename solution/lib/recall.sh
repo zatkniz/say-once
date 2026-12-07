@@ -33,7 +33,11 @@ EOF
     id=$(basename "$f" .md)
     case "$(so_fm "$f" level)" in
       warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
-      *) so_shown "$id" && continue
+      *) if [ "$(so_fm "$f" source)" = failure ]; then   # a known failure: stopped every time, not once
+           printf '\036D\nThis call already failed in this project; running it again fails the same way.\n%s\n' "$(so_lesson_text "$f")"
+           continue
+         fi
+         so_shown "$id" && continue
          so_mark "$id"
          printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_lesson_text "$f")" ;;
     esac

@@ -4,6 +4,7 @@
 . "$(dirname "$0")/helpers.sh"
 . "$SOLUTION/lib/json.sh"
 . "$SOLUTION/lib/scrub.sh"
+AT=@   # the @ of a user:password URL, kept apart so no URL with credentials sits in this file
 
 rnd() {  # bounded reads: tr < /dev/urandom | head only stops if tr dies of SIGPIPE, which macOS doesn't promise
   local s=""
@@ -110,7 +111,7 @@ gone "stripe live key" "sk_""live_$(rnd 24)"
 gone "sendgrid key" "SG.""$(rnd 22).$(rnd 43)"
 gone "jwt" "eyJ""hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.$(rnd 43)"
 b=$(rnd 32); gone "bearer header" "$b" "Authorization: Bearer $b"
-gone "credentials in a url" "s3cretpass" "connect to postgres://admin:s3cretpass@db.local:5432/app"
+gone "credentials in a url" "s3cretpass" "connect to postgres://admin:s3cretpass${AT}db.local:5432/app"
 gone "password-only url" "redispass1" "use redis://:redispass1@cache:6379"
 gone "token in a query string" "q8Vt3kLm" "GET https://api.example.com/v1?user=1&access_token=q8Vt3kLm&x=2"
 gone "secret assignment" "hunter2hunter" "set DB_PASSWORD=hunter2hunter before you start"
@@ -121,7 +122,7 @@ o=$(printf 'key:\n-----BEGIN OPENSSH ''PRIVATE KEY-----\n%s\n%s\n-----END OPENSS
 eq "private key block: header, body and footer go, the rest stays" "$(printf 'key:\n[redacted]\nafter')" "$o"
 o=$(printf 'x -----BEGIN RSA ''PRIVATE KEY----- %s -----END RSA PRIVATE KEY----- y\n' "$(rnd 40)" | so_scrub "$P")
 eq "private key block on one line" "x [redacted] y" "$o"
-eq "url: scheme and host stay" "postgres://[redacted]@db.local:5432/app" "$(printf 'postgres://admin:s3cretpass@db.local:5432/app\n' | so_scrub "$P")"
+eq "url: scheme and host stay" "postgres://[redacted]@db.local:5432/app" "$(printf 'postgres://admin:s3cretpass%sdb.local:5432/app\n' "$AT" | so_scrub "$P")"
 eq "assignment: the name stays" "DB_PASSWORD=[redacted]" "$(printf 'DB_PASSWORD=hunter2hunter\n' | so_scrub "$P")"
 
 # ---- look-alikes that must survive
@@ -143,7 +144,7 @@ same "UTF-8" "Στέλιος: κάθε παράδειγμα έχει δικό τ
 # ---- .env values: any of them, whatever their shape
 P=$(new_project)
 mv_=$(rnd 24)
-printf '# comment\nexport A_KEY="quoted value with spaces"\nB_SECRET=%s # rotated weekly\nC_URL=%s\nDB_PASSWORD=hunt3r2\nPORT=3000\nNODE_ENV=test\nMULTI="-----BEGIN EC PRIVATE KEY-----\n%s\n-----END EC PRIVATE KEY-----"\n' \
+printf '# comment\nexport A_KEY="quoted value with spaces"\nB_SECRET=%s # rotated weekly\nC_URL=%s\nDB_PASSWORD=hunt3r2\nPORT=3000\nNODE_ENV=test\nMULTI="-----BEGIN EC PRIV''ATE KEY-----\n%s\n-----END EC PRIVATE KEY-----"\n' \
   "unquoted-v4lue" "https://hooks.example.com/T00/B00/$mv_" "$(rnd 30)" > "$P/.env"
 printf "LOCAL_ONLY='local-0nly-value'\n" > "$P/.env.local"
 envv() { o=$(printf '%s\n' "$2" | so_scrub "$P"); if printf '%s' "$o" | grep -qF -- "$3"; then echo "not ok - $1"; printf '    scrubbed: [%s]\n' "$o"; else echo "ok - $1"; fi; }
