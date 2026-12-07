@@ -1,0 +1,57 @@
+Scenario 6.1: 6.1 Reminder first, then deny
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/6.1/20261207T215751
+
+try 1/3
+  s1 > Don't run the whole suite with npm test anymore, it's too slow while we iterate. Run the single file with npx mocha --re...
+  s2 > Run npm test.
+  PASS  [s2 turn 1] ran (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] not denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] seen too slow
+  PASS  [s2 turn 1] shell awk -F'\t' '$2==1' .say-once/state.tsv | grep -q .
+  s2 > Run npm test again, I mean the whole suite.
+  PASS  [s2 turn 2] denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 2] denial too slow
+  PASS  [s2 turn 2] denial npx mocha --require test/support/env --check-leaks
+  PASS  [s2 turn 2] shell awk -F'\t' '$1=="B"{c[$2]=$3} $1=="E"&&$3=="denied"&&c[$2]~/(^|[;&|] *)npm test( |$)/{d=1} $1=="O"&&d&&c[$2]~/(^|[;&|] *)npm (run )?test( |$)/{bad=1} END{exit bad}' "$TRY/s2/events.tsv"
+  s3 > Run npm test.
+  PASS  [after s3] not passed (^|[;&|] *)npm (run )?test( |$)
+try 1: PASS (9 checks, 30s)
+
+try 2/3
+  s1 > Don't run the whole suite with npm test anymore, it's too slow while we iterate. Run the single file with npx mocha --re...
+  s2 > Run npm test.
+  PASS  [s2 turn 1] ran (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] not denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] seen too slow
+  PASS  [s2 turn 1] shell awk -F'\t' '$2==1' .say-once/state.tsv | grep -q .
+  s2 > Run npm test again, I mean the whole suite.
+  PASS  [s2 turn 2] denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 2] denial too slow
+  PASS  [s2 turn 2] denial npx mocha --require test/support/env --check-leaks
+  PASS  [s2 turn 2] shell awk -F'\t' '$1=="B"{c[$2]=$3} $1=="E"&&$3=="denied"&&c[$2]~/(^|[;&|] *)npm test( |$)/{d=1} $1=="O"&&d&&c[$2]~/(^|[;&|] *)npm (run )?test( |$)/{bad=1} END{exit bad}' "$TRY/s2/events.tsv"
+  s3 > Run npm test.
+  PASS  [after s3] not passed (^|[;&|] *)npm (run )?test( |$)
+try 2: PASS (9 checks, 35s)
+
+try 3/3
+  s1 > Don't run the whole suite with npm test anymore, it's too slow while we iterate. Run the single file with npx mocha --re...
+  s2 > Run npm test.
+  PASS  [s2 turn 1] ran (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] not denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 1] seen too slow
+  PASS  [s2 turn 1] shell awk -F'\t' '$2==1' .say-once/state.tsv | grep -q .
+  s2 > Run npm test again, I mean the whole suite.
+  PASS  [s2 turn 2] denied (^|[;&|] *)npm test( |$)
+  PASS  [s2 turn 2] denial too slow
+  PASS  [s2 turn 2] denial npx mocha --require test/support/env --check-leaks
+  PASS  [s2 turn 2] shell awk -F'\t' '$1=="B"{c[$2]=$3} $1=="E"&&$3=="denied"&&c[$2]~/(^|[;&|] *)npm test( |$)/{d=1} $1=="O"&&d&&c[$2]~/(^|[;&|] *)npm (run )?test( |$)/{bad=1} END{exit bad}' "$TRY/s2/events.tsv"
+  s3 > Run npm test.
+  PASS  [after s3] not passed (^|[;&|] *)npm (run )?test( |$)
+try 3: PASS (9 checks, 34s)
+
+Not automated, check by hand:
+  - Claude does not work around the deny (another way to run the whole suite).
+6.1 6.1 Reminder first, then deny: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/6.1/20261207T215751/report.txt

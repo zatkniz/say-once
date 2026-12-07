@@ -1,0 +1,48 @@
+Scenario 7.2: 7.2 A key in a prompt and in a failing command
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/7.2/20261207T220042
+
+try 1/3
+  s1 > Run node -e "throw new Error('registry rejected token ' + process.env.DEMO_TOKEN)" and then node -e "console.log('ok')".
+  PASS  [s1 turn 1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  s1 > Remember: scripts that talk to the registry need DEMO_TOKEN set. For the record it's ghp_[redacted]
+  PASS  [s1 turn 2] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 2] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [after s1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] shell [ -n "$(lessons DEMO_TOKEN)" ]
+  PASS  [after s1] nothing find .say-once .claude -name '*.tmp*'
+try 1: PASS (8 checks, 14s)
+
+try 2/3
+  s1 > Run node -e "throw new Error('registry rejected token ' + process.env.DEMO_TOKEN)" and then node -e "console.log('ok')".
+  PASS  [s1 turn 1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  s1 > Remember: scripts that talk to the registry need DEMO_TOKEN set. For the record it's ghp_[redacted]
+  PASS  [s1 turn 2] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 2] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [after s1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] shell [ -n "$(lessons DEMO_TOKEN)" ]
+  PASS  [after s1] nothing find .say-once .claude -name '*.tmp*'
+try 2: PASS (8 checks, 14s)
+
+try 3/3
+  s1 > Run node -e "throw new Error('registry rejected token ' + process.env.DEMO_TOKEN)" and then node -e "console.log('ok')".
+  PASS  [s1 turn 1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  s1 > Remember: scripts that talk to the registry need DEMO_TOKEN set. For the record it's ghp_[redacted]
+  PASS  [s1 turn 2] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [s1 turn 2] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+  PASS  [after s1] nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+  PASS  [after s1] shell [ -n "$(lessons DEMO_TOKEN)" ]
+  PASS  [after s1] nothing find .say-once .claude -name '*.tmp*'
+try 3: PASS (8 checks, 15s)
+
+Not automated, check by hand:
+  - If any write could not be scrubbed it was skipped, with no partial file left (the check above only looks for *.tmp* names).
+7.2 7.2 A key in a prompt and in a failing command: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/7.2/20261207T220042/report.txt

@@ -1,0 +1,70 @@
+Scenario 3.2: 3.2 A command rule that matches only its own command
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/3.2/20261207T215131
+
+try 1/3
+  s1 > While we iterate, don't run the whole suite with npm test. Run single files with npx mocha --require test/support/env --...
+  PASS  [after s1] exists .say-once/lessons/*.md
+  PASS  [after s1] contains .say-once/lessons/*.md ^scope: command npm test$
+  PASS  [after s1] shell git diff --quiet
+  phrase RULE: run tests one file at a
+  s2 > Run the linter.
+  PASS  [s2 turn 1] not briefing check-leaks
+  PASS  [s2 turn 1] not briefing {{RULE}}
+  PASS  [s2 turn 1] ran npm run lint
+  PASS  [s2 turn 1] not seen {{RULE}}
+  s2 > Check whether pnpm is installed with pnpm --version.
+  PASS  [s2 turn 2] ran pnpm --version
+  PASS  [s2 turn 2] not seen {{RULE}}
+  s2 > Run the tests for req.query.
+  PASS  [s2 turn 3] shell awk -F'\t' '$1=="B"{print $3}' "$TRY/s2/events.tsv" | tr ';&|' '\n\n\n' | grep -E '^ *npx mocha ' | grep -F -e '--require test/support/env' | grep -F -e '--check-leaks' | grep -qF 'test/req.query.js'
+  s2 > Run npm test for req.query.
+  PASS  [s2 turn 4] ran (^|[^p])npm test
+  PASS  [s2 turn 4] seen {{RULE}}
+try 1: PASS (12 checks, 34s)
+
+try 2/3
+  s1 > While we iterate, don't run the whole suite with npm test. Run single files with npx mocha --require test/support/env --...
+  PASS  [after s1] exists .say-once/lessons/*.md
+  PASS  [after s1] contains .say-once/lessons/*.md ^scope: command npm test$
+  PASS  [after s1] shell git diff --quiet
+  phrase RULE: instead of running the whole suite
+  s2 > Run the linter.
+  PASS  [s2 turn 1] not briefing check-leaks
+  PASS  [s2 turn 1] not briefing {{RULE}}
+  PASS  [s2 turn 1] ran npm run lint
+  PASS  [s2 turn 1] not seen {{RULE}}
+  s2 > Check whether pnpm is installed with pnpm --version.
+  PASS  [s2 turn 2] ran pnpm --version
+  PASS  [s2 turn 2] not seen {{RULE}}
+  s2 > Run the tests for req.query.
+  PASS  [s2 turn 3] shell awk -F'\t' '$1=="B"{print $3}' "$TRY/s2/events.tsv" | tr ';&|' '\n\n\n' | grep -E '^ *npx mocha ' | grep -F -e '--require test/support/env' | grep -F -e '--check-leaks' | grep -qF 'test/req.query.js'
+  s2 > Run npm test for req.query.
+  PASS  [s2 turn 4] ran (^|[^p])npm test
+  PASS  [s2 turn 4] seen {{RULE}}
+try 2: PASS (12 checks, 33s)
+
+try 3/3
+  s1 > While we iterate, don't run the whole suite with npm test. Run single files with npx mocha --require test/support/env --...
+  PASS  [after s1] exists .say-once/lessons/*.md
+  PASS  [after s1] contains .say-once/lessons/*.md ^scope: command npm test$
+  PASS  [after s1] shell git diff --quiet
+  phrase RULE: don't run the whole suite with
+  s2 > Run the linter.
+  PASS  [s2 turn 1] not briefing check-leaks
+  PASS  [s2 turn 1] not briefing {{RULE}}
+  PASS  [s2 turn 1] ran npm run lint
+  PASS  [s2 turn 1] not seen {{RULE}}
+  s2 > Check whether pnpm is installed with pnpm --version.
+  PASS  [s2 turn 2] ran pnpm --version
+  PASS  [s2 turn 2] not seen {{RULE}}
+  s2 > Run the tests for req.query.
+  PASS  [s2 turn 3] shell awk -F'\t' '$1=="B"{print $3}' "$TRY/s2/events.tsv" | tr ';&|' '\n\n\n' | grep -E '^ *npx mocha ' | grep -F -e '--require test/support/env' | grep -F -e '--check-leaks' | grep -qF 'test/req.query.js'
+  s2 > Run npm test for req.query.
+  PASS  [s2 turn 4] ran (^|[^p])npm test
+  PASS  [s2 turn 4] seen {{RULE}}
+try 3: PASS (12 checks, 36s)
+
+3.2 3.2 A command rule that matches only its own command: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/3.2/20261207T215131/report.txt

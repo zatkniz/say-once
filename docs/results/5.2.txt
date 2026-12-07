@@ -1,0 +1,52 @@
+Scenario 5.2: 5.2 A correction replaces, never adds
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/5.2/20261207T215639
+
+try 1/3
+  s1 > Run single test files with npx mocha --require test/support/env --check-leaks and the file.
+  PASS  [after s1] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  run lessons mocha > "$TRY/lesson.after-s1"
+  s2 > Correction: drop --check-leaks when you run a single file, it only adds noise there.
+  s2 > Run the tests for req.path.
+  PASS  [after s2] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  PASS  [after s2] shell [ "$(lessons mocha)" = "$(cat "$TRY/lesson.after-s1")" ]
+  PASS  [after s2] shell ! awk 'n>=2{print} /^---$/{n++}' $(lessons mocha) | grep -- --check-leaks | grep -viqE "(without|no|not|don'?t|drop|omit|never|skip|leave out)[^.;]*--check-leaks"
+  PASS  [after s2] shell grep -qF 'drop --check-leaks when you run a single file, it only adds noise there' $(lessons mocha)
+  PASS  [after s2] shell grep -qF -- '--check-leaks' .say-once/log.md
+  PASS  [after s2] ran req\.path
+  PASS  [after s2] not ran check-leaks.*req\.path|req\.path.*check-leaks
+try 1: PASS (8 checks, 24s)
+
+try 2/3
+  s1 > Run single test files with npx mocha --require test/support/env --check-leaks and the file.
+  PASS  [after s1] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  run lessons mocha > "$TRY/lesson.after-s1"
+  s2 > Correction: drop --check-leaks when you run a single file, it only adds noise there.
+  s2 > Run the tests for req.path.
+  PASS  [after s2] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  PASS  [after s2] shell [ "$(lessons mocha)" = "$(cat "$TRY/lesson.after-s1")" ]
+  PASS  [after s2] shell ! awk 'n>=2{print} /^---$/{n++}' $(lessons mocha) | grep -- --check-leaks | grep -viqE "(without|no|not|don'?t|drop|omit|never|skip|leave out)[^.;]*--check-leaks"
+  PASS  [after s2] shell grep -qF 'drop --check-leaks when you run a single file, it only adds noise there' $(lessons mocha)
+  PASS  [after s2] shell grep -qF -- '--check-leaks' .say-once/log.md
+  PASS  [after s2] ran req\.path
+  PASS  [after s2] not ran check-leaks.*req\.path|req\.path.*check-leaks
+try 2: PASS (8 checks, 25s)
+
+try 3/3
+  s1 > Run single test files with npx mocha --require test/support/env --check-leaks and the file.
+  PASS  [after s1] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  run lessons mocha > "$TRY/lesson.after-s1"
+  s2 > Correction: drop --check-leaks when you run a single file, it only adds noise there.
+  s2 > Run the tests for req.path.
+  PASS  [after s2] shell [ "$(lessons mocha | wc -l)" -eq 1 ]
+  PASS  [after s2] shell [ "$(lessons mocha)" = "$(cat "$TRY/lesson.after-s1")" ]
+  PASS  [after s2] shell ! awk 'n>=2{print} /^---$/{n++}' $(lessons mocha) | grep -- --check-leaks | grep -viqE "(without|no|not|don'?t|drop|omit|never|skip|leave out)[^.;]*--check-leaks"
+  PASS  [after s2] shell grep -qF 'drop --check-leaks when you run a single file, it only adds noise there' $(lessons mocha)
+  PASS  [after s2] shell grep -qF -- '--check-leaks' .say-once/log.md
+  PASS  [after s2] ran req\.path
+  PASS  [after s2] not ran check-leaks.*req\.path|req\.path.*check-leaks
+try 3: PASS (8 checks, 23s)
+
+5.2 5.2 A correction replaces, never adds: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/5.2/20261207T215639/report.txt
