@@ -22,7 +22,7 @@ so_command_lessons() {
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   segs=$(printf '%s' "$1" | so_segments) || return 0
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
     hit=""
@@ -59,7 +59,7 @@ so_folder_lessons() {
   ls "$P/$SO_RULES"/*.md >/dev/null 2>&1 || return 0
   for f in "$P/$SO_RULES"/*.md; do
     pats=$(so_fm "$f" paths); [ -n "$pats" ] || continue
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     id=$(basename "$f" .md); so_shown "$id" && continue
     hit=""
     while IFS= read -r pat; do
@@ -110,9 +110,14 @@ so_rel_paths() { local w; while IFS= read -r w; do [ -n "$w" ] && so_rel_path "$
 # so_guard DENY_HEAD RECORDS FOLDER_TEXT: denies with every rule to show, or reminds when every
 # record is a first breach of a warn rule, or prints nothing.
 so_guard() {
-  local deny remind reason=""
+  local deny remind reason="" ended
   deny=$(printf '%s' "$2" | so_recs D)
   remind=$(printf '%s' "$2" | so_recs R)
+  ended=$(so_endnotes)
+  [ -n "$ended" ] && remind="say-once: lessons that ended just now; their files stay for the record:
+$ended${remind:+
+
+$remind}"
   if [ -z "$deny$3" ]; then
     [ -n "$remind" ] && so_remind "$remind"
     return 0
@@ -199,7 +204,7 @@ so_path_lessons() {
   [ -n "$rels" ] || return 0
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "path "?*) p=${sc#path } ;; *) continue ;; esac
     hit=""

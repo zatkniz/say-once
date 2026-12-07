@@ -80,10 +80,13 @@ so_quote_ok() {
     END { exit !found }' "$STASH/prompts"
 }
 
-# so_capture MESSAGE: writes a lesson for each valid block. For each lesson whose scope was inferred,
-# prints one line: <scope as words>\037<rule>.
+# so_capture MESSAGE: writes a lesson for each valid block, and prints what the person should hear,
+# one line each, fields split by \037:
+#   S <scope as words> <rule>   the scope was inferred from the turn's files
+#   E <condition in words> <rule>   the rule ends on a condition say-once will check
+#   W <> <rule>   the person said until or while, but no condition say-once can check came with it
 so_capture() {
-  local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body
+  local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne
   printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level; do
     if [ -z "$rule" ] || [ -z "$quote" ]; then so_log "- $(date +%Y-%m-%d) skip: a block without rule or quote"; continue; fi
     # The quote is checked, and the id built, from scrubbed copies: a secret never reaches a file
@@ -94,7 +97,8 @@ so_capture() {
       *) nw=$(printf '%s' "$who" | so_norm_text) ;; esac
     if ! so_quote_ok "$nq" "$nw"; then so_log "- $(date +%Y-%m-%d) skip: quote or name not found in this session's prompts"; continue; fi
     case "$level" in note|warn|block) ;; *) level=warn ;; esac
-    case "$ends" in never|date\ *|tag\ *|merged\ *|exists\ *|gone\ *|script\ *) ;; *) ends=never ;; esac
+    ne=$(so_norm_ends "$ends"); ends=$(printf '%s\n' "$ne" | sed -n 1p); into=$(printf '%s\n' "$ne" | sed -n 2p)
+    base=""; case "$ends" in merged\ *) base=$(so_git rev-parse -q --verify "${ends#merged }^{commit}" 2>/dev/null) ;; esac
     [ -n "$reason" ] || reason="not stated"
 
     s=$(so_norm_scope "$scope"); inferred=""
@@ -113,10 +117,16 @@ so_capture() {
     # A block lesson, set or escalated after a breach, is not replaced from chat: a later block that
     # rephrases it can drop the level and the count, and the very next call goes through (6.1 trial).
     # It changes by editing the lesson file.
-    if [ -f "$file" ] && [ "$(so_fm "$file" level)" = block ]; then
+    if [ -f "$file" ] && [ "$(so_fm "$file" status)" = active ] && [ "$(so_fm "$file" level)" = block ]; then
       so_log "- $when kept $id ($sline): a block lesson is not replaced from chat; asked: $rule"
       continue
     fi
+    # An ended lesson on the same subject is kept as it is, under a dated name: a new rule doesn't
+    # overwrite the record of the old one.
+    for old in "$P/$SO_RULES/$id.md" "$P/$SO_LESSONS/$id.md"; do
+      [ -f "$old" ] && [ "$(so_fm "$old" status)" = ended ] || continue
+      so_put "lesson $id" "$P/$SO_LESSONS/$id.ended-$when.md" < "$old" && rm -f "$old"
+    done
     old=""; [ -f "$file" ] && old=$(so_body "$file")
     body=$rule; [ "$reason" = "not stated" ] || body="$body
 Why: $reason"
@@ -133,6 +143,8 @@ Why: $reason"
       echo "source: chat"
       echo "refs: $refs"
       echo "ends: $ends"
+      [ -n "$into" ] && echo "ends_into: $into"
+      [ -n "$base" ] && echo "ends_base: $base"
       echo "status: active"
       echo ---
       echo
@@ -146,7 +158,12 @@ Why: $reason"
     fi
     so_write_index
     if [ -n "$inferred" ]; then
-      case "$s" in always) echo "the whole project"$'\037'"$srule" ;; *) echo "$sline"$'\037'"$srule" ;; esac
+      case "$s" in always) echo "S"$'\037'"the whole project"$'\037'"$srule" ;; *) echo "S"$'\037'"$sline"$'\037'"$srule" ;; esac
+    fi
+    if [ "$ends" != never ]; then
+      echo "E"$'\037'"$(so_ends_text "$ends" "$into")"$'\037'"$srule"
+    elif printf '%s' "$nq" | LC_ALL=C grep -qE '(^| )(until|till|while|for now|as long as)( |$)'; then
+      echo "W"$'\037\037'"$srule"
     fi
   done
 }

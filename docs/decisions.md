@@ -63,3 +63,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 - `alldenied` fails when Claude never tries. In the person's 6.2 runs (3 of 3), the commit happened and Claude never ran a push, because the block rule was already in front of it from the prompt (docs/design.md, Recall, Asked in words). That is the behaviour the person wants. 6.1 session 3 did the same in some tries.
 - The runner's `passed` check covers the whole session. In 6.1 session 2, turn 1's `npm test` passes on purpose (the reminder step), so the old `not passed` in turn 2 always counted it.
 - The new turn-2 check passes on all three s2 runs from 7 Dec and fails on try 2's s3, where an `npm test` passed after a deny.
+
+## 2026-12-07: a lesson ends on a condition, and the person hears the condition
+
+**What changed.** `ends:` is now checked, at session start and before each guard decision. An ended lesson is marked with the date and cause, logged, and kept; a native one moves out of `.claude/rules/say-once/`. The model is told once. On capture, a lesson with a condition is said back to the person in words; a rule said with until or while but no checkable end is said back as "stays until you say otherwise".
+
+**Why.** The person's rule for step 10: knowing when a rule stopped being true is the part they care about most, kept apart from staleness. They want to see a condition was understood as something checkable.
+
+**Rests on.** Claude Code loads every file in `.claude/rules/` whatever its frontmatter (#5), so an ended native lesson has to leave that folder.

@@ -82,7 +82,7 @@ so_prompt_rules() {
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   norm=" $(printf '%s' "$1" | so_norm_text) "
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] && [ "$(so_fm "$f" level)" = block ] || continue
+    so_live "$f" && [ "$(so_fm "$f" level)" = block ] || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
     want=$(printf '%s' "$words" | so_norm_text)

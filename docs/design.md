@@ -55,7 +55,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
 - `quote`: verbatim words of the person, after scrubbing. For adopted rules, the original line.
 - `refs`: paths, scripts and commands the lesson names; the stale check tests these.
-- `ends`: `never`, `date <YYYY-MM-DD>`, `tag <name>`, `merged <branch>`, `exists <path>`, `gone <path>`, `script <name>`.
+- `ends`: `never`, `date <YYYY-MM-DD>`, `tag <name>`, `merged <branch>`, `exists <path>`, `gone <path>`, `script <name>`, `script-gone <name>`. `merged <branch> into <target>` keeps the target in `ends_into:`.
 
 ## Capture: the model phrases, the hook writes
 
@@ -92,13 +92,17 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 4. **Protected path:** a `path` lesson is checked before every Write, Edit, MultiEdit or NotebookEdit whose file is that path or inside it, and before every shell segment that changes it: a redirect target, the file arguments of rm, rmdir, unlink, touch, truncate, shred, chmod, chown, mv, mkdir, tee, sed/perl/ruby in place, git checkout/restore/rm/mv/apply/clean, dd `of=`, and the last argument of cp, install and ln. Reads (cat, grep, git diff, a cp from it) are not breaches. It follows Enforcement.
 5. **Asked in words:** UserPromptSubmit adds an active `block` command rule to that turn's context when the prompt asks for its command in words: every word of the command except the tool (`publish` in `npm publish`, `push` and `force` in `git push --force`) starts a word of the prompt, and a one-word command appears itself. Only block rules and the commands they name, so context stays small. It is not a breach and counts nothing.
 
-**Expiry** is evaluated at session start and before each guard decision:
-- **date:** `date`;
-- **tag, merged branch:** `git`, if present; otherwise the condition counts as unknown and the lesson stays active;
+**Expiry** is evaluated at session start and before each guard decision (`lib/expire.sh`):
+- **date:** today is that date or later;
+- **tag:** `git rev-parse refs/tags/<name>`;
+- **merged:** `git merge-base --is-ancestor <branch> <ends_into or HEAD>`. A branch still on the target's first-parent line counts only if it moved since the lesson was written (`ends_base:`), so a fresh, empty branch isn't "merged";
 - **exists, gone:** `test -e`;
-- **script:** `package.json` through jq, or grep.
+- **script, script-gone:** the `scripts` block of `package.json`, read with awk.
+Without git, or outside a repository, a git condition is unknown and the lesson stays active.
 
-An ended lesson gets `status: ended`. That edit reaches a running session (#7).
+An ended lesson gets `status: ended` and `ended: <date>, <cause>`, and the log an `end` line. It stays on disk. A lesson in `.claude/rules/say-once/` moves to `.say-once/lessons/` when it ends, because Claude Code ignores `status:` and would keep loading it. The model is told once: in the next briefing, or, when it ends mid-session, with the first guard decision after it. A new rule on the same subject keeps the ended file as `<id>.ended-<date>.md`.
+
+**Saying it back.** When a captured lesson has an `ends:` condition, the Stop hook asks the model to tell the person, in one line, the condition in words ("ends when the branch app-refactor is merged into master"). When the quote says until, while or for now and no checkable condition came with it, the model tells the person it stays until they say otherwise.
 
 **Stale** is a separate check at session start. Every `refs` entry that no longer exists flags the lesson in the index and the log and in the briefing. It runs on its own because a `paths:` lesson whose folder is gone silently never loads (#5).
 
