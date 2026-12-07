@@ -115,3 +115,9 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's runner on 7 Dec: 4.2 failed 3 of 3, every try ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so no failure was seen. Their hand trial saved "Run the unit tests with npm run test:unit." as a chat rule with the failed command as its scope, which then kept the failure lesson out.
 
 **4.2 session 2.** Only the project's test script counts as the working command, because that is what the lesson recorded; running mocha directly skips the script's flags and would pass on Claude's own guess. "First" is dropped: reading package.json before the run doesn't repeat the failure, and a deny of the failed call is the lesson working, not a run.
+
+## 2026-12-07: the runner reads a piped call's output for failures, like the plugin
+
+**What changed.** run-trial's stream parser counts a Bash call as failed when it has a pipe and its output holds a failure line: npm error / npm ERR!, Missing script, command not found, yarn's error Command ... not found, ERR_PNPM_, Unknown command. These are the lines the plugin reads (so_fail_marked). Without a pipe the exit code still decides. Tested in `.claude/skills/run-trial/stream-events.test`.
+
+**Why.** The person's 4.2 rerun on 7 Dec: every check passed but `expect failed npm run test:unit`, in all 3 tries. Claude ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so the runner saw a passing call; the plugin already saw the failure and wrote the lesson. A runner blind to the same failure would score the scenario on how Claude happened to pipe, not on the plugin. Using the same lines as the plugin keeps the two from disagreeing about what a failure is.

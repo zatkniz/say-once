@@ -4,7 +4,8 @@
 #   T <id> <tool> <path>      a Write, Edit, MultiEdit or NotebookEdit call
 #   O <id>                    a tool result without error
 #   E <id> <kind> <text>      a tool result with is_error. kind: failed (the command ran and exited
-#                             non-zero), denied (a hook stopped it), error (anything else, such as
+#                             non-zero, or exited 0 through a pipe with a failure line in its output:
+#                             npm error, missing script, command not found), denied (a hook stopped it), error (anything else, such as
 #                             a permission Claude Code itself refused)
 #   R <text>                  a turn's final reply (the result message)
 #   P <text>                  a permission denial reported by Claude Code, not by a hook
@@ -39,6 +40,11 @@ function getstr(o, key, max,    k, p) {
   return jstr(o, p + length(k), max)
 }
 
+# marked(text): the output says a command failed. Newlines are spaces here, so no ^ anchors.
+function marked(t) {
+  return t ~ /npm (error|ERR!) |[Mm]issing script|command not found|error Command ".*" not found|ERR_PNPM_|[Uu]nknown command/
+}
+
 function handle(obj, s0, d,    name, id, txt, kind, low) {
   if (d == 1) {
     if (index(obj, "\"type\":\"result\"")) { print "R\t" getstr(obj, "result", 6000); return }
@@ -52,7 +58,7 @@ function handle(obj, s0, d,    name, id, txt, kind, low) {
   if (index(obj, "\"type\":\"tool_use\"")) {
     maxhit = s0
     name = getstr(obj, "name", 200); id = getstr(obj, "id", 200)
-    if (name == "Bash") print "B\t" id "\t" getstr(obj, "command", 4000)
+    if (name == "Bash") { cmd[id] = getstr(obj, "command", 4000); print "B\t" id "\t" cmd[id] }
     else if (name == "Write" || name == "Edit" || name == "MultiEdit" || name == "NotebookEdit")
       print "T\t" id "\t" name "\t" getstr(obj, "file_path", 1000) getstr(obj, "notebook_path", 1000)
     return
@@ -68,7 +74,11 @@ function handle(obj, s0, d,    name, id, txt, kind, low) {
       else if (low ~ /hook/) kind = "denied"
       else kind = "error"
       print "E\t" id "\t" kind "\t" txt
-    } else print "O\t" id
+    } else if (index(cmd[id], "|") && marked(getstr(obj, "content", 8000) " " getstr(obj, "text", 8000)))
+      # A pipe exits with its last command (tail), so a failure upstream shows only in the output.
+      # The same lines the plugin reads (solution/lib/failure.sh, so_fail_marked).
+      print "E\t" id "\tfailed\t" txt
+    else print "O\t" id
   }
 }
 
