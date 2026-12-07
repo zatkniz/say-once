@@ -135,10 +135,79 @@ The rule is for this call and the code you write now: don't change other existin
 }
 
 so_recall_bash() {
-  local cmd recs
+  local cmd recs segs named writes
   cmd=$(printf '%s' "$input" | so_json_get command) || return 0
-  recs=$(so_command_lessons "$cmd"; printf '%s' "$cmd" | so_segments | so_unrestoring | so_segment_writes | so_rel_paths | so_path_lessons)
-  so_guard "say-once stopped this command." "$recs" "$(so_command_paths "$cmd" | so_folder_lessons)"
+  segs=$(printf '%s' "$cmd" | so_segments | so_unrestoring)
+  named=$(so_named_paths "$segs")
+  writes=$(printf '%s\n' "$segs" | so_segment_writes | so_rel_paths
+           [ -n "$named" ] && printf '%s\n' "$segs" | so_runs_code && printf '%s\n' "$named")
+  recs=$(so_command_lessons "$cmd"; printf '%s\n' "$writes" | so_path_lessons)
+  so_guard "say-once stopped this command." "$recs" "$(so_command_paths "$cmd" | so_folder_lessons)$(so_path_shows "$named" "$writes")"
+}
+
+# so_named_paths TEXT: each protected path (of a live path lesson) the command text names, as a whole
+# path: lib/view.js is named by `head lib/view.js`, `open('./lib/view.js')`, not by lib/viewer.js.
+so_named_paths() {
+  local f sc p text
+  ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
+  text=$(printf '%s' "$1" | awk -v pre="$P/" '{ while ((i = index($0, pre))) $0 = substr($0, 1, i - 1) substr($0, i + length(pre)); print }' |
+         sed -E 's#(^|[^A-Za-z0-9_./-])\./#\1#g')
+  for f in "$P/$SO_LESSONS"/*.md; do
+    sc=$(so_fm "$f" scope)
+    case "$sc" in "path "?*) p=${sc#path } ;; *) continue ;; esac
+    case "$text" in *"$p"*) ;; *) continue ;; esac
+    so_live "$f" || continue
+    printf '%s' "$text" | LC_ALL=C awk -v p="$p" '
+      { s = s $0 "\n" }
+      END {
+        while ((i = index(s, p))) {
+          b = i > 1 ? substr(s, i - 1, 1) : ""; a = substr(s, i + length(p), 1)
+          if (b !~ /[A-Za-z0-9_.\/-]/ && a !~ /[A-Za-z0-9_.-]/) exit 0
+          s = substr(s, i + 1)
+        }
+        exit 1
+      }' && printf '%s\n' "$p"
+  done
+}
+
+# so_runs_code < SEGMENTS: true when a segment runs an interpreter or a script, which can write any
+# file it names: python, node, perl, ruby, php, deno, bun, a shell running a script or -c, or a
+# script file itself (./x, scripts/x.sh).
+so_runs_code() {
+  LC_ALL=C awk '
+    {
+      n = split($0, W, " "); i = 1
+      while (i <= n && (W[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || W[i] ~ /^(sudo|env|nohup|time|exec|command)$/)) i++
+      w = W[i]; b = w; sub(/.*\//, "", b)
+      if (b ~ /^(python[0-9.]*|node|nodejs|deno|bun|perl|ruby|php|tsx|ts-node)$/) f = 1
+      else if (b ~ /^(bash|sh|zsh|dash|ksh)$/ && i < n) f = 1
+      else if (w ~ /^\.?\.?\// || w ~ /\.(sh|py|js|mjs|cjs|ts|rb|pl|php)$/) f = 1
+    }
+    END { exit !f }'
+}
+
+# so_path_shows NAMED WRITES: the rule of each named protected path that this command doesn't write
+# and this session hasn't seen, marking it seen. Like a Read: not a breach.
+so_path_shows() {
+  local p f id w hit
+  [ -n "$1" ] || return 0
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    hit=""
+    while IFS= read -r w; do case "$w" in "$p"|"$p"/*) hit=1 ;; esac; done <<EOF
+$2
+EOF
+    [ -n "$hit" ] && continue
+    for f in "$P/$SO_LESSONS"/*.md; do
+      [ "$(so_fm "$f" scope)" = "path $p" ] || continue
+      id=$(basename "$f" .md); so_shown "$id" && continue
+      so_mark "$id"
+      printf '\nThis project protects %s: don'"'"'t change it, by any tool or script. Putting it back exactly as git has it is always allowed.\nRule: %s\nSource: %s\n' \
+        "$p" "$(so_lesson_text "$f")" "$(so_source "$f")"
+    done
+  done <<EOF
+$1
+EOF
 }
 
 so_recall_write() {

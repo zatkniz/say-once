@@ -112,6 +112,7 @@ for c in 'echo x >> History.md' 'sed -i s/a/b/ History.md' 'rm -f History.md' 'm
          "cat > ./History.md <<'E'" 'git checkout -- History.md' 'tee History.md < x' 'cd lib && npm test; perl -pi -e s/a/b/ History.md'; do
   yes_ "path by shell, denied: $c" denies "$(pre_bash "$c")"
 done
+yes_ "path by shell, a first read brings the rule up" denies "$(pre_bash 'cat History.md')"
 for c in 'cat History.md' 'grep -n 2.0 History.md' 'git diff History.md' 'cp History.md /tmp/h.md' 'git log -- History.md' 'echo History.md'; do
   eq "path by shell, a read is fine: $c" "" "$(pre_bash "$c")"
 done

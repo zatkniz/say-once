@@ -85,3 +85,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's hand trial on 7 Dec, session 2: asked for a comment at the top of lib/view.js, Claude read the file and edited it; the reminder came after the edit. It then tried to undo its change, and the hook blocked the undo, so the file stayed changed. A reminder after a write is too late, and blocking the way back makes it worse.
 
 **Note.** The person said "on an edit". Shell writes to the path get the same first-breach deny, for the same reason: `rm` or `>>` with a reminder after is just as late.
+
+## 2026-12-07: a shell command that names a protected path shows its rule; one that runs code counts as a write
+
+**What changed.** Before a shell command runs, every protected path it names is matched as a whole path. If the command doesn't write it, the rule comes up once per session, by a deny the model can retry after; not a breach. If any segment runs an interpreter or a script, a named path counts as written: the first breach is denied and counted like an edit. A git restore of the file stays allowed.
+
+**Why.** The person's 1.1 run on 7 Dec, 2 of 3: in the failed try Claude read History.md with `head -n` (the rule never came up, since only the Read tool brought it) and then wrote it with a `python3` heredoc, which the shell write check doesn't parse. The two passing tries passed only because Claude used Edit.
+
+**Cost.** A script that only reads the file (`python3 check.py History.md`) is counted as a write. The person accepted that for protected paths: the file is the thing to keep safe.
