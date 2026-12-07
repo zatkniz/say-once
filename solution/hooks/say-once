@@ -3,7 +3,7 @@
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/scope.sh" &&
-  . "$SO_ROOT/lib/lesson.sh" || exit 0
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
 
 event=$1
 input=$(cat) || exit 0
@@ -74,6 +74,9 @@ case "$event" in
     ;;
   SessionEnd)
     rm -rf "$STASH"
+    ;;
+  InstructionsLoaded|PreToolUse)
+    so_recall "$event"
     ;;
 esac
 exit 0
