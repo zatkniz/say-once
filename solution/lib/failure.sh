@@ -15,11 +15,12 @@ so_fail_seg() {
   printf '%s' "$1" | so_segments | LC_ALL=C awk -v f="$SO_FILTERS" '
     { last = $0; t = $1; if (index(f, "," t ",") == 0) pick = $0 }
     END { print (pick != "" ? pick : last) }' |
-    LC_ALL=C awk '{ out = ""; skip = 0
+    LC_ALL=C awk '{ out = ""
       for (i = 1; i <= NF; i++) {
-        if (skip) { skip = 0; continue }
-        if ($i ~ /^[0-9]*(>>?|<|&>|>&)$/) { skip = 1; continue }   # operator alone: its target is next
-        if ($i ~ /^[0-9]*[<>&]/) continue
+        # so_segments splits 2>&1 into "2" and ">&1": the number belongs to the redirect
+        if ($i ~ /^[0-9]+$/ && i < NF && $(i + 1) ~ /^[<>]/) continue
+        if ($i ~ /^[<>&]+$/) { i++; continue }        # an operator alone: its target is the next word
+        if ($i ~ /^[0-9]*[<>&]/) continue              # >&1, >/dev/null, 2>err.log
         out = out (out == "" ? "" : " ") $i
       }
       print out }'
@@ -99,6 +100,10 @@ so_fail_pair() {
   IFS=$'\037' read -r ftool fhead fseg fkey <<EOF
 $rec
 EOF
+  # A call that only lists or describes is not a fix and changes nothing: npm run alone lists the
+  # scripts (its head is the start of the failed one), --help and --version print and exit.
+  case " $seg " in *" -h "*|*" --help "*|*" help "*|*" --version "*|*" -v "*|*" -V "*) return 0 ;; esac
+  case "$fhead" in "$head "*) return 0 ;; esac
   if [ "$fhead" = "$head" ]; then
     rest=$(LC_ALL=C awk -F '\037' -v t="$tool" -v h="$head" '!($1 == t && $2 == h)' "$STASH/failures")
   else
@@ -113,8 +118,12 @@ EOF
 # so_fail_lesson HEAD FAILED ERROR WORKED: writes the lesson. It replaces an older failure lesson on
 # the same head, never one from chat or an instruction file.
 so_fail_lesson() {
-  local id file when old src
+  local id file when old src ends=never
   id="command-$(so_slug "$1")"; file="$P/$SO_LESSONS/$id.md"; when=$(date +%Y-%m-%d)
+  # A missing script: the lesson ends when the project gets that script.
+  case "$1" in "npm run "?*|"npm run-script "?*|"yarn run "?*|"pnpm run "?*)
+    case "$3" in *[Mm]issing\ script*) ends="script ${1##* }" ;; esac ;;
+  esac
   old=""
   if [ -f "$file" ]; then
     src=$(so_fm "$file" source)
@@ -138,7 +147,7 @@ so_fail_lesson() {
     echo "error: $3"
     echo "worked: $4"
     echo "refs: "
-    echo "ends: never"
+    echo "ends: $ends"
     echo "status: active"
     echo ---
     echo

@@ -101,3 +101,9 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's concern for step 12: a failing test because the code is wrong is not a lesson about the project, and keeping it would come back as noise before every later run. A lesson needs the call itself to have been the mistake, and the only cheap evidence is what fixed it: another call of the same tool, with the code untouched, or the person saying so.
 
 **Cost.** Shell writes between failure and success aren't seen as code changes, and a fix by another tool (`yarn` after `npm`) is missed.
+
+## 2026-12-07: a failure lesson stops its call every time; a script listing is not a fix
+
+**What changed.** Redirects like `2>&1` no longer count as words of a call. A success that only lists or describes (`npm run` alone, `--help`, `--version`) pairs with no failure. A failure lesson denies its command every time it is tried, and a missing-script lesson ends when the script exists.
+
+**Why.** The person's hand trial on 7 Dec: `npm run test:unit` failed, Claude listed the scripts with `npm run 2>&1 | grep -v "npm warn"`, then `npm test` worked. The lesson said `npm run 2` worked: the `2` of `2>&1` was read as an argument and the listing was taken as the fix. In session 2, asked for `npm run test:unit` again, Claude ran it and it failed; a once-per-session deny lets the retry through.

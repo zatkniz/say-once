@@ -69,7 +69,7 @@ out=$(pre_bash 'rm -rf node_modules && npm ci')
 yes_ "recall: npm ci denied before it runs" denies "$out"
 yes_ "recall: with the error" has "$out" 'can only install with an existing package-lock'
 yes_ "recall: and what to run" has "$out" 'npm install'
-no_ "recall: once per session" denies "$(pre_bash 'npm ci')"
+yes_ "recall: a known failure is denied every time, not once" denies "$(pre_bash 'npm ci')"
 eq "recall: npm install is fine" "" "$(S=a3; pre_bash 'npm install')"
 eq "recall: a prompt not asking for npm ci gets nothing" "" "$(S=a4; prompt 'Reinstall the dependencies from scratch.')"
 
@@ -194,3 +194,29 @@ yes_ "explain: a noise failure can still be explained" has "$(prompt 'npm test f
 S=j3; start >/dev/null; prompt "Install." >/dev/null
 fail "npm ci" "$CI_ERR" >/dev/null
 eq "explain: no reminder when the prompt doesn't name the tool" "" "$(prompt 'Thanks, looks good.')"
+
+# ---- hand trial, 7 Dec: a redirect read as an argument, a script listing taken as the fix
+P=$(new_project); S=k1; printf '{\n  "scripts": {\n    "test": "mocha"\n  }\n}\n' > "$P/package.json"
+start >/dev/null; prompt "Run the unit tests with npm run test:unit." >/dev/null
+fail 'npm run test:unit 2>&1 | grep -v "npm warn"' "$MISS_ERR" >/dev/null
+ok 'npm run 2>&1 | grep -v "npm warn"' >/dev/null
+eq "info: listing the scripts is not the fix" 0 "$(nlessons)"
+ok 'npm run test:unit --help' >/dev/null
+ok 'npm --version' >/dev/null
+eq "info: --help and --version are not the fix" 0 "$(nlessons)"
+ok 'npm test 2>&1 | tail -60' >/dev/null
+F="$P/$L/command-npm-run-test-unit.md"
+yes_ "info: the real fix still pairs" [ -f "$F" ]
+yes_ "redirect: 2>&1 is not an argument of the failed call" grep -qx 'failed: npm run test:unit' "$F"
+yes_ "redirect: nor of the working one" grep -qx 'worked: npm test' "$F"
+yes_ "missing script: ends when the script exists" grep -qx 'ends: script test:unit' "$F"
+eq "redirect: > out.txt and 2>/dev/null are dropped" "npm test" "$(. "$SOLUTION/lib/scope.sh"; . "$SOLUTION/lib/failure.sh"; so_fail_seg 'npm test 2>/dev/null > out.txt')"
+# session 2: asked again, the call is stopped every time it is tried
+S=k2; start >/dev/null; prompt "Run the unit tests with npm run test:unit." >/dev/null
+out=$(pre_bash 'npm run test:unit 2>&1 | tail -60')
+yes_ "again: denied before it runs" denies "$out"
+yes_ "again: says what works" has "$out" 'npm test'
+yes_ "again: says not to retry it" has "$out" 'fails the same way'
+yes_ "again: still denied when retried" denies "$(pre_bash 'npm run test:unit')"
+printf '{\n  "scripts": {\n    "test": "mocha",\n    "test:unit": "mocha test/unit"\n  }\n}\n' > "$P/package.json"
+out=$(pre_bash "npm run test:unit"); no_ "again: once the script exists, the lesson has ended" denies "$out"; yes_ "again: and the model hears it ended" has "$out" "ended"
