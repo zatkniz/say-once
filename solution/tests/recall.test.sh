@@ -58,6 +58,26 @@ eq "folder: already loaded natively on a read, nothing to add" "" "$(pre_write e
 S=f3
 yes_ "folder: Edit too" denies "$(pre_write examples/hello-world/index.js Edit)"
 
+# ---- folders, through the shell: Claude reads and writes with cat, ls, heredocs too
+S=f4
+out=$(pre_bash 'ls examples | head -20 && cat examples/hello-world/index.js')
+yes_ "folder by shell: reading there is stopped" denies "$out"
+yes_ "folder by shell: with the lesson" has "$out" 'copy-paste'
+eq "folder by shell: then the write is not stopped again" "" "$(pre_write examples/health-check/index.js)"
+S=f5
+yes_ "folder by shell: cd with an absolute path" denies "$(pre_bash "cd $P/examples && ls")"
+S=f6
+yes_ "folder by shell: heredoc write" denies "$(pre_bash "mkdir -p examples/health-check && cat > examples/health-check/index.js <<'EOF'")"
+S=f7
+yes_ "folder by shell: redirect glued to the path" denies "$(pre_bash 'echo x >examples/a.js')"
+S=f8
+eq "folder by shell: a quoted word is not a path" "" "$(pre_bash 'grep -rn "examples" lib')"
+eq "folder by shell: examples2 is not examples" "" "$(pre_bash 'ls examples2 examplesfoo')"
+eq "folder by shell: other folders" "" "$(pre_bash 'cat lib/view.js')"
+S=f9
+pre_bash 'cat examples/a.js' >/dev/null
+eq "folder by shell: once per session" "" "$(pre_bash 'ls examples')"
+
 # ---- nothing without lessons, nothing on bad input
 P=$(new_project); S=n1
 eq "no lessons: no output" "" "$(pre_bash 'npm test'; pre_write examples/a.js)"

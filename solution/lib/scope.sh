@@ -8,15 +8,27 @@
 # One line per simple command, split on ; && || | & and newlines outside quotes, quotes removed,
 # words separated by one space, leading VAR=value words dropped. Redirections become their own
 # words, so "npm test>out" starts with "npm test" too.
-so_segments() {
-  LC_ALL=C awk '
-    function endtok() { if (tok != "") toks[++nt] = tok; tok = "" }
+so_segments() { so_shell_split segments; }
+
+# so_words < COMMAND
+# Every word of every segment, one per line, prefixed "U " when it had no quotes and "Q " when it
+# had some. Folder recall uses it to see paths a shell command reads or writes.
+so_words() { so_shell_split words; }
+
+so_shell_split() {
+  LC_ALL=C awk -v mode="$1" '
+    function endtok() {
+      if (tok != "") { toks[++nt] = tok; if (mode == "words") print (tq ? "Q " : "U ") tok }
+      tok = ""; tq = 0
+    }
     function endseg(   i, j, line) {
       endtok()
-      for (i = 1; i <= nt && toks[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/; i++) ;
-      line = ""
-      for (j = i; j <= nt; j++) line = line (line == "" ? "" : " ") toks[j]
-      if (line != "") print line
+      if (mode == "segments") {
+        for (i = 1; i <= nt && toks[i] ~ /^[A-Za-z_][A-Za-z0-9_]*=/; i++) ;
+        line = ""
+        for (j = i; j <= nt; j++) line = line (line == "" ? "" : " ") toks[j]
+        if (line != "") print line
+      }
       nt = 0
     }
     { s = s (NR > 1 ? "\n" : "") $0 }
@@ -31,8 +43,8 @@ so_segments() {
           continue
         }
         if (c == "\\" && i < n) { i++; d = substr(s, i, 1); if (d != "\n") tok = tok d; continue }
-        if (c == "\047") { sq = 1; continue }
-        if (c == "\"") { dq = 1; continue }
+        if (c == "\047") { sq = 1; tq = 1; continue }
+        if (c == "\"") { dq = 1; tq = 1; continue }
         if (c == " " || c == "\t" || c == "(" || c == ")") { endtok(); continue }
         if (c == "\n" || c == ";") { endseg(); continue }
         if (c == "|") { endseg(); if (substr(s, i + 1, 1) == "|" || substr(s, i + 1, 1) == "&") i++; continue }

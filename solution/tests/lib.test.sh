@@ -46,6 +46,12 @@ eq "segments: newline and background" "sleep 1#npm test#ls" "$(seg "$(printf 'sl
 eq "segments: subshell parens" "npm test" "$(seg '( npm test )')"
 eq "segments: pnpm is its own word" "pnpm --version" "$(seg 'pnpm --version')"
 
+# ---- shell words: one per line, U for unquoted, Q for quoted
+wds() { printf '%s' "$1" | so_words | paste -sd '#' -; }
+eq "words: plain and quoted" 'U grep#U -rn#Q examples#U lib' "$(wds 'grep -rn "examples" lib')"
+eq "words: redirect target" 'U cat#U >#U examples/a.js#U ls' "$(wds 'cat > examples/a.js; ls')"
+eq "words: quoted path with a space" 'U cat#Q a b/c' "$(wds "cat 'a b/c'")"
+
 # ---- command match
 yes_ "match: npm test" so_cmd_match "npm test" "npm test"
 yes_ "match: npm test with args" so_cmd_match "npm test" "npm test -- test/app.js"
