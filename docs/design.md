@@ -83,7 +83,11 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 
 **Second net.** UserPromptSubmit matches the prompt against cheap patterns (don't, never, always, from now on, instead, until, we agreed, `<Name> agreed`, use X not Y) and adds a one-turn reminder to emit the block. The capture instruction is repeated after compaction.
 
-**Same subject replaces.** The subject key is `scope` (kind plus folder or command token). A new lesson with an existing key overwrites that file in place, which reaches a running session as a change reminder (#7), and the log keeps the old text. Subjects that can't be keyed this way are left to the model through the block.
+**Same subject replaces, never adds.** The subject key is `scope` (kind plus folder or command token). A new lesson with an existing key takes over that file, which reaches a running session as a change reminder (#7). The old version moves to `.say-once/superseded/<id>-<date>.md` (`-2`, `-3` the same day) with `status: superseded`, `superseded: <date>` and `superseded_by: <id>`; the new lesson gets `supersedes: superseded/<id>-<date>.md`; the log keeps the old text. `.say-once/superseded/` is outside both lesson folders, so nothing loads it and no hook matches it.
+- **Duplicate:** the same rule again (normalised) on the same key changes nothing and is logged.
+- **Same subject, other key:** before writing, Stop looks for active lessons with another id and instruction-file lines that name the same subject: a command's tool and subcommand (`npx mocha`), a protected path, or for an `always` or folder rule the commands it names. If any, nothing is written: Stop blocks and lists them, and the model sends the block again with `replaces: <id>`, `replaces: <file> line N` or `replaces: none`, deciding from what the person said. In that follow-up turn (`stop_hook_active`) Stop handles only blocks that carry `replaces:`, and never asks again, so it can't loop.
+- **`replaces: <id>`:** the old lesson is superseded. When both live in the same folder the new rule takes over the old file and id, so a subject keeps one file.
+- **`replaces: <file> line N`:** say-once still never writes the instruction file. The lesson gets `supersedes: <file> line N` and its body opens with `Replaces <file> line N: "<line>"`, so the model reads the override where the rule applies; an edit of that line is proposed (Instruction file audit), and adoption no longer takes the line in.
 
 ## Recall: five channels
 

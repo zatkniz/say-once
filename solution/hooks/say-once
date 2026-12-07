@@ -98,22 +98,27 @@ case "$event" in
     printf '%s\n' "$f" | so_put "touched files" "$STASH/touched" append
     ;;
   Stop)
-    [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
     msg=$(printf '%s' "$input" | so_json_get last_assistant_message) || exit 0
     case "$msg" in *"<say-once>"*) ;; *) exit 0 ;; esac
+    # the follow-up turn this hook asked for: only answers (blocks with replaces:), and never a new ask
+    if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ]; then so_capture "$msg" active >/dev/null; exit 0; fi
     notes=$(so_capture "$msg")
     [ -n "$notes" ] || exit 0
     text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '
       $1 == "S" { s = s (s ? "; " : "") "\"" $3 "\" applies to " $2 }
       $1 == "E" { e = e (e ? "; " : "") "\"" $3 "\" ends " $2 }
       $1 == "W" { w = w (w ? "; " : "") "\"" $3 "\"" }
+      $1 == "O" { o = o "\n- \"" $3 "\" may be on the same subject as: " $2 }
       END {
         if (s) print "say-once saved a lesson without a scope from the person, so it picked one from the files touched this turn: " s ". Tell the person in one short line which scope it got, and that they can name another."
         if (e) print "say-once will check when a lesson stops applying: " e ". Tell the person in one short line, in those words, so they see the condition was understood."
+        if (o) print "say-once did not save these yet, because something already on record may be about the same subject:" o "\nFor each, send its <say-once> block again with one more line: `replaces: <id>` or `replaces: <file> line N` when the new rule replaces that one (a correction, a change of mind), or `replaces: none` when both should hold. Decide from what the person said; ask them only if you cannot tell. If it replaces an instruction-file line, tell the person in one line that say-once proposes the edit and will not change the file until they accept it."
         if (w) print "The person tied " w " to a condition, but no condition say-once can check came with it (a date, a tag, a merged branch, a file or a script appearing or going). Tell the person in one short line that it stays until they say otherwise, or ask for a checkable end."
       }')
-    printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$text
-Write no <say-once> block now.")"
+    case "$notes" in O*|*"
+O"*) ;; *) text="$text
+Write no <say-once> block now." ;; esac
+    printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$text")"
     ;;
   SessionEnd)
     rm -rf "$STASH"

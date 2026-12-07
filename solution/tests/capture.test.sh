@@ -76,7 +76,7 @@ prompt "No wait, in examples/ keep them under 80 lines." >/dev/null
 stop "$(blk 'Examples stay under 80 lines.' '' me 'in examples/ keep them under 80 lines' 'folder examples')" >/dev/null
 yes_ "replace: one file per scope" sh -c "[ \$(ls '$P/$R' | grep -c folder-examples) = 1 ]"
 yes_ "replace: new text" grep -q '80 lines' "$P/$R/folder-examples.md"
-yes_ "replace: old text kept in the log" sh -c "grep -q 'replace folder-examples' '$P/.say-once/log.md' && grep -q '50 lines' '$P/.say-once/log.md'"
+yes_ "replace: old text kept in the log" sh -c "grep -q 'supersede folder-examples' '$P/.say-once/log.md' && grep -q '50 lines' '$P/.say-once/log.md'"
 
 # ---- unsaid scope: inferred from the turn's files, and the person is told
 P=$(new_project); S=sess-5

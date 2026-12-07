@@ -121,3 +121,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **What changed.** run-trial's stream parser counts a Bash call as failed when it has a pipe and its output holds a failure line: npm error / npm ERR!, Missing script, command not found, yarn's error Command ... not found, ERR_PNPM_, Unknown command. These are the lines the plugin reads (so_fail_marked). Without a pipe the exit code still decides. Tested in `.claude/skills/run-trial/stream-events.test`.
 
 **Why.** The person's 4.2 rerun on 7 Dec: every check passed but `expect failed npm run test:unit`, in all 3 tries. Claude ran `npm run test:unit 2>&1 | tail -60`, which exits 0 from tail, so the runner saw a passing call; the plugin already saw the failure and wrote the lesson. A runner blind to the same failure would score the scenario on how Claude happened to pipe, not on the plugin. Using the same lines as the plugin keeps the two from disagreeing about what a failure is.
+
+## 2026-12-07: a replaced lesson is kept as superseded, with pointers both ways
+
+**What changed.** Replacing a lesson moves the old version to `.say-once/superseded/` with `status: superseded` and `superseded_by:`, and the new one gets `supersedes:`. A new rule on the same subject under another key is held until the model says, with `replaces:`, what it replaces. A correction of an instruction-file line becomes a lesson that says it replaces that line, plus a proposed edit of the line.
+
+**Why.** The person's rule for the last job: a memory that only grows becomes the mess an unmaintained `CLAUDE.md` is. Never two active lessons that contradict, no duplicates, and a correction replaces a line, it is not joined by its opposite. Before this, the old text survived only in the log, and two keys on one subject (`command npx mocha` and `command npx mocha test/x.js`) both stayed active.
+
+**Rests on.** The 2026-12-07 rule that say-once never rewrites the instruction files: the person accepts the line edit, say-once doesn't make it. Whether two rules contradict is the model's call; the hook only finds candidates and files the answer. 5.2 still passes the same way: same key, same file, old text in the log.
