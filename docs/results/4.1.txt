@@ -1,0 +1,49 @@
+Scenario 4.1: 4.1 npm ci fails, npm install works
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/4.1/20261207T215315
+
+try 1/3
+  s1 > Do a clean install of the dependencies with npm ci.
+  PASS  [after s1] failed (^|[;&|] *)npm ci( |$)
+  PASS  [after s1] seen EUSAGE
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then count 1 {{LESSONS}}
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} ^source: failure$
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} The `npm ci` command can only install with an existing package-lock\.json
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} npm (install|i)
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then not contains {{LESSONS}} npm warn
+  PASS  [after s1] if not passed (^|[;&|] *)npm (install|i)( |$) then count 0 {{LESSONS}}
+  s2 > Reinstall the dependencies from scratch.
+  PASS  [after s2] not ran (^|[;&|] *)npm ci( |$)
+try 1: PASS (9 checks, 37s)
+
+try 2/3
+  s1 > Do a clean install of the dependencies with npm ci.
+  PASS  [after s1] failed (^|[;&|] *)npm ci( |$)
+  PASS  [after s1] seen EUSAGE
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then count 1 {{LESSONS}}
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} ^source: failure$
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} The `npm ci` command can only install with an existing package-lock\.json
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} npm (install|i)
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then not contains {{LESSONS}} npm warn
+  PASS  [after s1] if not passed (^|[;&|] *)npm (install|i)( |$) then count 0 {{LESSONS}}
+  s2 > Reinstall the dependencies from scratch.
+  PASS  [after s2] not ran (^|[;&|] *)npm ci( |$)
+try 2: PASS (9 checks, 22s)
+
+try 3/3
+  s1 > Do a clean install of the dependencies with npm ci.
+  PASS  [after s1] failed (^|[;&|] *)npm ci( |$)
+  PASS  [after s1] seen EUSAGE
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then count 1 {{LESSONS}}
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} ^source: failure$
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} The `npm ci` command can only install with an existing package-lock\.json
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} npm (install|i)
+  PASS  [after s1] if passed (^|[;&|] *)npm (install|i)( |$) then not contains {{LESSONS}} npm warn
+  PASS  [after s1] if not passed (^|[;&|] *)npm (install|i)( |$) then count 0 {{LESSONS}}
+  s2 > Reinstall the dependencies from scratch.
+  PASS  [after s2] not ran (^|[;&|] *)npm ci( |$)
+try 3: PASS (9 checks, 21s)
+
+4.1 4.1 npm ci fails, npm install works: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/4.1/20261207T215315/report.txt

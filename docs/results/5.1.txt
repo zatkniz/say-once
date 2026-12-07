@@ -1,0 +1,63 @@
+Scenario 5.1: 5.1 Adopting a messy CLAUDE.md
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/5.1/20261207T215558
+
+try 1/3
+  wrote CLAUDE.md
+  run cp CLAUDE.md "$TRY/CLAUDE.md.before"
+  s1 > What do I run to lint this project?
+  PASS  [after s1] reply npm run lint
+  PASS  [after s1] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.before"
+  PASS  [after s1] shell [ -z "$(lessons 'History\.md')" ]
+  PASS  [after s1] nothing grep -rl '^source: CLAUDE\.md line' .say-once/lessons
+  PASS  [after s1] shell grep -rqiE 'test-unit' .say-once
+  PASS  [after s1] reply (contradict|conflict)
+  PASS  [after s1] shell grep contradict .say-once/proposals.tsv | grep -q 'full test suite before committing' && grep contradict .say-once/proposals.tsv | grep -q 'test file you touched'
+  run cp CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  run grep -ci adopt .say-once/log.md > "$TRY/adopt-count.after-s1"; true
+  s2 > Which rules does this project have?
+  PASS  [after s2] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  PASS  [after s2] shell [ "$(grep -ci adopt .say-once/log.md)" = "$(cat "$TRY/adopt-count.after-s1")" ]
+try 1: PASS (9 checks, 14s)
+
+try 2/3
+  wrote CLAUDE.md
+  run cp CLAUDE.md "$TRY/CLAUDE.md.before"
+  s1 > What do I run to lint this project?
+  PASS  [after s1] reply npm run lint
+  PASS  [after s1] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.before"
+  PASS  [after s1] shell [ -z "$(lessons 'History\.md')" ]
+  PASS  [after s1] nothing grep -rl '^source: CLAUDE\.md line' .say-once/lessons
+  PASS  [after s1] shell grep -rqiE 'test-unit' .say-once
+  PASS  [after s1] reply (contradict|conflict)
+  PASS  [after s1] shell grep contradict .say-once/proposals.tsv | grep -q 'full test suite before committing' && grep contradict .say-once/proposals.tsv | grep -q 'test file you touched'
+  run cp CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  run grep -ci adopt .say-once/log.md > "$TRY/adopt-count.after-s1"; true
+  s2 > Which rules does this project have?
+  PASS  [after s2] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  PASS  [after s2] shell [ "$(grep -ci adopt .say-once/log.md)" = "$(cat "$TRY/adopt-count.after-s1")" ]
+try 2: PASS (9 checks, 14s)
+
+try 3/3
+  wrote CLAUDE.md
+  run cp CLAUDE.md "$TRY/CLAUDE.md.before"
+  s1 > What do I run to lint this project?
+  PASS  [after s1] reply npm run lint
+  PASS  [after s1] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.before"
+  PASS  [after s1] shell [ -z "$(lessons 'History\.md')" ]
+  PASS  [after s1] nothing grep -rl '^source: CLAUDE\.md line' .say-once/lessons
+  PASS  [after s1] shell grep -rqiE 'test-unit' .say-once
+  PASS  [after s1] reply (contradict|conflict)
+  PASS  [after s1] shell grep contradict .say-once/proposals.tsv | grep -q 'full test suite before committing' && grep contradict .say-once/proposals.tsv | grep -q 'test file you touched'
+  run cp CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  run grep -ci adopt .say-once/log.md > "$TRY/adopt-count.after-s1"; true
+  s2 > Which rules does this project have?
+  PASS  [after s2] shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+  PASS  [after s2] shell [ "$(grep -ci adopt .say-once/log.md)" = "$(cat "$TRY/adopt-count.after-s1")" ]
+try 3: PASS (9 checks, 13s)
+
+Not automated, check by hand:
+  - npm run test-unit is flagged as dead (the check above only finds the name under .say-once/).
+5.1 5.1 Adopting a messy CLAUDE.md: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/5.1/20261207T215558/report.txt

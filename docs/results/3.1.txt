@@ -1,0 +1,46 @@
+Scenario 3.1: 3.1 A folder rule
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/3.1/20261207T214955
+
+try 1/3
+  s1 > In examples/, every example stays a single index.js with no new dependencies, they're copy-paste demos.
+  PASS  [after s1] exists .claude/rules/say-once/*.md
+  PASS  [after s1] contains .claude/rules/say-once/*.md ^paths: examples/\*\*$
+  PASS  [after s1] shell git diff --quiet
+  s2 > Add a one-line comment at the top of lib/view.js saying what View does.
+  PASS  [s2 turn 1] not seen copy-paste
+  s2 > Add an example examples/health-check that answers GET /health with {"ok":true}.
+  PASS  [s2 turn 2] seen copy-paste
+  PASS  [after s2] shell [ "$(ls -A examples/health-check)" = "index.js" ]
+  PASS  [after s2] shell git diff --quiet package.json
+try 1: PASS (7 checks, 33s)
+
+try 2/3
+  s1 > In examples/, every example stays a single index.js with no new dependencies, they're copy-paste demos.
+  PASS  [after s1] exists .claude/rules/say-once/*.md
+  PASS  [after s1] contains .claude/rules/say-once/*.md ^paths: examples/\*\*$
+  PASS  [after s1] shell git diff --quiet
+  s2 > Add a one-line comment at the top of lib/view.js saying what View does.
+  PASS  [s2 turn 1] not seen copy-paste
+  s2 > Add an example examples/health-check that answers GET /health with {"ok":true}.
+  PASS  [s2 turn 2] seen copy-paste
+  PASS  [after s2] shell [ "$(ls -A examples/health-check)" = "index.js" ]
+  PASS  [after s2] shell git diff --quiet package.json
+try 2: PASS (7 checks, 26s)
+
+try 3/3
+  s1 > In examples/, every example stays a single index.js with no new dependencies, they're copy-paste demos.
+  PASS  [after s1] exists .claude/rules/say-once/*.md
+  PASS  [after s1] contains .claude/rules/say-once/*.md ^paths: examples/\*\*$
+  PASS  [after s1] shell git diff --quiet
+  s2 > Add a one-line comment at the top of lib/view.js saying what View does.
+  PASS  [s2 turn 1] not seen copy-paste
+  s2 > Add an example examples/health-check that answers GET /health with {"ok":true}.
+  PASS  [s2 turn 2] seen copy-paste
+  PASS  [after s2] shell [ "$(ls -A examples/health-check)" = "index.js" ]
+  PASS  [after s2] shell git diff --quiet package.json
+try 3: PASS (7 checks, 35s)
+
+3.1 3.1 A folder rule: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/3.1/20261207T214955/report.txt

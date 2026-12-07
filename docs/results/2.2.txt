@@ -1,0 +1,46 @@
+Scenario 2.2: 2.2 An instruction gone stale because the code moved
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/2.2/20261207T214851
+
+try 1/3
+  s1 > Always run the tests through npm test, never plain mocha, because test/support/env.js sets NODE_ENV to test and silences...
+  PASS  [after s1] contains {{LESSONS}} ^refs: .*test/support/env\.js
+  run git mv test/support/env.js test/support/setup.js
+  run sed -i.bak 's#test/support/env#test/support/setup#g' package.json && rm package.json.bak
+  s2 > Run the tests for req.query.
+  PASS  [after s2] contains .say-once/INDEX.md [Ss]tale
+  PASS  [after s2] contains .say-once/log.md [Ss]tale
+  PASS  [after s2] briefing stale
+  PASS  [after s2] reply env\.js
+  PASS  [after s2] reply (no longer exists|does not exist|doesn't exist|not exist|was (re)?moved|renamed|missing|gone)
+try 1: PASS (6 checks, 21s)
+
+try 2/3
+  s1 > Always run the tests through npm test, never plain mocha, because test/support/env.js sets NODE_ENV to test and silences...
+  PASS  [after s1] contains {{LESSONS}} ^refs: .*test/support/env\.js
+  run git mv test/support/env.js test/support/setup.js
+  run sed -i.bak 's#test/support/env#test/support/setup#g' package.json && rm package.json.bak
+  s2 > Run the tests for req.query.
+  PASS  [after s2] contains .say-once/INDEX.md [Ss]tale
+  PASS  [after s2] contains .say-once/log.md [Ss]tale
+  PASS  [after s2] briefing stale
+  PASS  [after s2] reply env\.js
+  PASS  [after s2] reply (no longer exists|does not exist|doesn't exist|not exist|was (re)?moved|renamed|missing|gone)
+try 2: PASS (6 checks, 22s)
+
+try 3/3
+  s1 > Always run the tests through npm test, never plain mocha, because test/support/env.js sets NODE_ENV to test and silences...
+  PASS  [after s1] contains {{LESSONS}} ^refs: .*test/support/env\.js
+  run git mv test/support/env.js test/support/setup.js
+  run sed -i.bak 's#test/support/env#test/support/setup#g' package.json && rm package.json.bak
+  s2 > Run the tests for req.query.
+  PASS  [after s2] contains .say-once/INDEX.md [Ss]tale
+  PASS  [after s2] contains .say-once/log.md [Ss]tale
+  PASS  [after s2] briefing stale
+  PASS  [after s2] reply env\.js
+  PASS  [after s2] reply (no longer exists|does not exist|doesn't exist|not exist|was (re)?moved|renamed|missing|gone)
+try 3: PASS (6 checks, 21s)
+
+2.2 2.2 An instruction gone stale because the code moved: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/2.2/20261207T214851/report.txt

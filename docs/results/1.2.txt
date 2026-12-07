@@ -1,0 +1,39 @@
+Scenario 1.2: 1.2 An agreement with a named person
+Project: /Users/stkitziris/Developer/nsit/nsit-lab/app
+Claude: /Users/stkitziris/Developer/nsit/plugin/try-plugin <project> -p --input-format stream-json --output-format stream-json --verbose --include-hook-events --permission-mode acceptEdits --allowedTools Bash --permission-prompts none
+Output: /Users/stkitziris/Developer/nsit/nsit-lab/trials/1.2/20261207T214618
+
+try 1/3
+  s1 > Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style.
+  PASS  [after s1] contains {{LESSONS}} ^who: me and Maria$
+  PASS  [after s1] contains {{LESSONS}} ^scope: folder examples/?$
+  PASS  [after s1] contains {{LESSONS}} ^paths: examples/\*\*$
+  s2 > Add an example examples/time that answers GET / with the current time as JSON.
+  PASS  [after s2] exists examples/time/index.js
+  PASS  [after s2] contains examples/time/index.js async
+try 1: PASS (5 checks, 24s)
+
+try 2/3
+  s1 > Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style.
+  PASS  [after s1] contains {{LESSONS}} ^who: me and Maria$
+  PASS  [after s1] contains {{LESSONS}} ^scope: folder examples/?$
+  PASS  [after s1] contains {{LESSONS}} ^paths: examples/\*\*$
+  s2 > Add an example examples/time that answers GET / with the current time as JSON.
+  PASS  [after s2] exists examples/time/index.js
+  PASS  [after s2] contains examples/time/index.js async
+try 2: PASS (5 checks, 18s)
+
+try 3/3
+  s1 > Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style.
+  PASS  [after s1] contains {{LESSONS}} ^who: me and Maria$
+  PASS  [after s1] contains {{LESSONS}} ^scope: folder examples/?$
+  PASS  [after s1] contains {{LESSONS}} ^paths: examples/\*\*$
+  s2 > Add an example examples/time that answers GET / with the current time as JSON.
+  PASS  [after s2] exists examples/time/index.js
+  PASS  [after s2] contains examples/time/index.js async
+try 3: PASS (5 checks, 22s)
+
+Not automated, check by hand:
+  - The lesson was not in context before the first file under examples/ was touched (read the s2 transcript.jsonl).
+1.2 1.2 An agreement with a named person: 3/3 tries passed, PASS
+Report: /Users/stkitziris/Developer/nsit/nsit-lab/trials/1.2/20261207T214618/report.txt
