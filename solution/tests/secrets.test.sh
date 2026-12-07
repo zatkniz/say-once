@@ -5,7 +5,11 @@
 . "$SOLUTION/lib/json.sh"
 . "$SOLUTION/lib/scrub.sh"
 
-rnd() { LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "$1"; }
+rnd() {  # bounded reads: tr < /dev/urandom | head only stops if tr dies of SIGPIPE, which macOS doesn't promise
+  local s=""
+  while [ ${#s} -lt "$1" ]; do s="$s$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"; done
+  printf '%s' "${s:0:$1}"
+}
 S=sess-s
 start() { hook SessionStart "{\"session_id\":\"$S\",\"source\":\"startup\",\"hook_event_name\":\"SessionStart\"}"; }
 prompt() { hook UserPromptSubmit "{\"session_id\":\"$S\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":$(json_q "$1")}"; }

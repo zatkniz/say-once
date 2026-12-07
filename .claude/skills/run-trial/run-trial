@@ -21,6 +21,7 @@ claude_flags=(-p --input-format stream-json --output-format stream-json --verbos
 
 tries=3 app="$repo/../nsit-lab/app" out_root="" turn_timeout=900 scenario=""
 die() { printf 'run-trial: %s\n' "$*" >&2; exit 2; }
+. "$here/rand.sh" || die "rand.sh not found next to run-trial"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -342,7 +343,7 @@ play_try() {
       secret)
         end_session
         set -- $rest; name="$1"; len="$2"; prefix="${3:-}"
-        val="$prefix$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c "$len")"
+        if val="$(rand_alnum "$len")"; then val="$prefix$val"; else abort "could not make secret $name"; continue; fi
         eval "export $name=\"\$val\""; secret_names="$secret_names $name" ;;
       phrase)
         end_session
