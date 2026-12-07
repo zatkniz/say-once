@@ -61,13 +61,22 @@ so_blocks() {
 }
 
 # so_quote_ok NORM_QUOTE NORM_WHO: true when one prompt stashed this session holds the quote and,
-# unless who is the person, that name too.
+# unless who is the person, that name too. "redacted" in the quote stands for one or more words of
+# the prompt: Claude writes [redacted] where the person typed a secret, and the scrubber may have
+# caught it in the prompt or not. The rest of the quote must be 8 characters or more of real words.
 so_quote_ok() {
   [ -f "$STASH/prompts" ] || return 1
-  [ "${#1}" -ge 8 ] || return 1
   LC_ALL=C awk -v q="$1" -v w="$2" '
-    { l = " " $0 " " }
-    index(l, " " q " ") && (w == "" || index(l, " " w " ")) { found = 1 }
+    BEGIN {
+      n = split(q, W, " "); re = ""; lit = 0
+      for (i = 1; i <= n; i++) {
+        if (W[i] == "redacted") t = "[^ ]+( [^ ]+)*"; else { t = W[i]; lit += length(W[i]) }
+        re = re (re == "" ? "" : " ") t
+      }
+      if (lit < 8) exit 1
+      re = "(^| )" re "( |$)"
+    }
+    $0 ~ re && (w == "" || index(" " $0 " ", " " w " ")) { found = 1 }
     END { exit !found }' "$STASH/prompts"
 }
 
@@ -95,7 +104,7 @@ so_capture() {
     fi
     paths=""; refs=""
     case "$s" in
-      always)     id="always-$(so_slug "$srule")"; dir=$SO_RULES; sline=always ;;
+      always)     id="always-$(so_rule_id "$srule")"; dir=$SO_RULES; sline=always ;;
       folder\ *)  id="folder-$(so_slug "${s#folder }")"; dir=$SO_RULES; sline="folder ${s#folder }/"; paths="${s#folder }/**"; refs="${s#folder }/" ;;
       command\ *) id="command-$(so_slug "${s#command }")"; dir=$SO_LESSONS; sline=$s; refs=${s#command }; refs=${refs%% *} ;;
     esac

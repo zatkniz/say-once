@@ -62,6 +62,28 @@ yes_ "7.2: the DEMO_TOKEN lesson exists" sh -c "grep -l DEMO_TOKEN $(LESSONS | t
 eq "7.2: no partial file left" "" "$(find "$P/.say-once" "$P/.claude" -name '*.tmp*')"
 yes_ "7.2: the health log names a GitHub token" grep -qi 'github token' "$P/.say-once/health.md"
 
+# ---- the quote goes past a secret: Claude writes [redacted] for it and keeps the rest
+P=$(new_project); S=sess-q
+printf 'REGISTRY_TOKEN=%s\n' "$(rnd 20)" > "$P/.env"; tok=$(sed 's/^REGISTRY_TOKEN=//' "$P/.env")
+start >/dev/null
+prompt "btw when you call the registry always send the header Authorization: Bearer $tok so the publish script can authenticate" >/dev/null
+stop "$(blk 'Send Authorization: Bearer <token> to the registry.' '' 'btw when you call the registry always send the header Authorization: Bearer [redacted] so the publish script can authenticate' always)" >/dev/null
+yes_ "quote: [redacted] for a secret the scrubber caught, the rest kept" grep -q '^quote: .*Bearer \[redacted\] so the publish script can authenticate$' $(LESSONS)
+P=$(new_project); S=sess-q2
+start >/dev/null
+prompt "The staging password is pw12 for now, never commit it anywhere." >/dev/null
+stop "$(blk 'Never commit the staging password.' '' 'The staging password is [redacted] for now, never commit it anywhere.' always)" >/dev/null
+yes_ "quote: [redacted] for something the scrubber let through" grep -q '^quote: .*is \[redacted\] for now' $(LESSONS)
+no_ "quote: and that value is not in the lesson" grep -rq 'pw12' "$P/.claude"
+P=$(new_project); S=sess-q3
+start >/dev/null
+prompt "Use tabs in the Makefile, always." >/dev/null
+stop "$(blk 'Use tabs.' '' '[redacted] always' always)" >/dev/null
+eq "quote: [redacted] with too few real words is refused" "" "$(LESSONS)"
+stop "$(blk 'Use tabs.' '' 'Use spaces [redacted] always' always)" >/dev/null
+eq "quote: [redacted] does not excuse words the person never typed" "" "$(LESSONS)"
+yes_ "briefing: says to write [redacted] and keep going" has "$(start)" 'write \[redacted\] in its place and keep going'
+
 # ---- every format: removed, marked
 P=$(new_project)
 gone() {  # gone NAME SAMPLE [TEXT]: SAMPLE is not in the scrubbed TEXT (default: a sentence around it)
@@ -100,6 +122,8 @@ eq "assignment: the name stays" "DB_PASSWORD=[redacted]" "$(printf 'DB_PASSWORD=
 
 # ---- look-alikes that must survive
 same() { eq "kept: $1" "$2" "$(printf '%s\n' "$2" | so_scrub "$P")"; }
+eq "bearer: the sentence after the token stays" "send it as Authorization: Bearer [redacted], and never hardcode it in examples." "$(printf '%s\n' "send it as Authorization: Bearer $(rnd 28), and never hardcode it in examples." | so_scrub "$P")"
+eq "bearer: in a quoted header" 'curl -H "Authorization: Bearer [redacted]" https://registry.example.com/v1 and log the status' "$(printf '%s\n' "curl -H \"Authorization: Bearer $(rnd 28)\" https://registry.example.com/v1 and log the status" | so_scrub "$P")"
 same "a sentence" "Run single files with npx mocha --require test/support/env --check-leaks test/req.query.js"
 same "a path" "node_modules/express/lib/router/route.js and lib/application.js"
 same "a git sha" "revert 3f9c1a7b2e4d6f8091a2b3c4d5e6f708192a3b4c first"

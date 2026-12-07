@@ -36,7 +36,7 @@ When the person corrects you, sets a rule or a preference, or tells you about an
 rule: the rule in one line, as an instruction
 reason: why, in the person's words; empty if they gave none
 who: me, or the name of the person they say agreed
-quote: their exact words, copied verbatim, typos included
+quote: their exact words, copied verbatim, typos included, to the end of the sentence; where they typed a secret (a key, a token, a password), write [redacted] in its place and keep going
 scope: always | folder <path> | command <words> | unsaid (see below)
 ends: never | date YYYY-MM-DD | merged <branch> | exists <path> | gone <path>
 level: note | warn | block (block only when they say it must never happen)

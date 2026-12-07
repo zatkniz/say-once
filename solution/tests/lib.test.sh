@@ -66,6 +66,12 @@ long=$(so_slug "$(printf 'word %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)")
 yes_ "slug: 50 characters at most" [ "${#long}" -le 50 ]
 no_ "slug: no dash at the end" has "$long" '-$'
 eq "slug: nothing usable" "lesson" "$(so_slug 'Στέλιος!')"
+eq "rule id: first 4 words, small ones left out" "release-notes-go-history" "$(so_rule_id 'Release notes go in History.md.')"
+eq "rule id: short rule" "never-force-push" "$(so_rule_id 'Never force-push.')"
+rid=$(so_rule_id 'Authorization headers carry the registry token as a bearer token from process.env')
+yes_ "rule id: 30 characters at most" [ "${#rid}" -le 30 ]
+no_ "rule id: cut at a word" has "$rid" '-$'
+eq "rule id: nothing usable" "lesson" "$(so_rule_id 'Στέλιος!')"
 eq "scope: folder with slash" "folder examples" "$(so_norm_scope 'folder examples/')"
 eq "scope: folder ./x/**" "folder examples/a" "$(so_norm_scope 'folder ./examples/a/**')"
 eq "scope: command" "command npm test" "$(so_norm_scope 'command  npm   test')"

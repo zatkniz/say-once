@@ -50,7 +50,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 ```
 
 - `scope`: `always`, `folder <path>` or `command <first token> [args]`.
-- `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first words of the rule>`.
+- `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first 4 words of the rule>`, small words left out, 30 characters at most, so `Release notes go in History.md` is `always-release-notes-go-history`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
 - `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
@@ -60,7 +60,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 
 ## Capture: the model phrases, the hook writes
 
-The session-start briefing tells the model: when the person corrects something or an agreement is made, end the final reply with this block, after the last tool call, quoting the person's words verbatim, typos included.
+The session-start briefing tells the model: when the person corrects something or an agreement is made, end the final reply with this block, after the last tool call, quoting the person's words verbatim, typos included, to the end of the sentence. Where the person typed a secret, the model writes `[redacted]` in its place and keeps quoting: on 7 Dec, a model asked to keep a Bearer header stopped the quote at the token, and the rest of the sentence was lost.
 
 ```
 <say-once>
@@ -77,7 +77,7 @@ level: note | warn | block
 **Unsaid scope.** The model writes `scope:` only when the person said where the rule applies, and `unsaid` otherwise. The Stop hook then infers it from the files read or edited in that turn (PostToolUse stashes them, UserPromptSubmit clears the list): their deepest common folder, or `always` when there is none or no file was touched. It then returns `decision: block` with the scope it picked, so the model tells the person in one more short line (#12).
 
 The Stop hook takes it from `last_assistant_message`, which is complete (#9); the transcript is not read for the final reply (#9). It writes only if:
-1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session;
+1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session, with `[redacted]` standing for one or more words, and at least 8 characters of real words;
 2. `who` is `me` or a name that appears in that same prompt;
 3. the scrubber ran without error.
 
