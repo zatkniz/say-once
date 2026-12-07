@@ -64,11 +64,15 @@ case "$event" in
     # scrubbed before it is normalised: the key patterns need the text as typed
     clean=$(printf '%s\n' "$prompt" | so_clean "prompt stash") || exit 0
     printf '%s\n' "$clean" | so_norm_text | tr '\n' ' ' | so_put "" "$STASH/prompts" append
+    ctx=$(so_prompt_rules "$prompt")
+    [ -n "$ctx" ] && ctx="say-once:$ctx"
     # the second net: a prompt that sounds like a rule gets a one-turn reminder
     if printf '%s' "$prompt" | LC_ALL=C grep -qiE "(^|[^a-z])(don'?t|don’t|do not|never|always|from now on|instead|until|agreed|must|stop doing)([^a-z]|$)"; then
-      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' \
-        "$(so_json_str "say-once: this message may set a rule. If it does, it applies to new work: don't search for or change existing code to follow it unless the person asks for that too. Do what else the message asks, then end your final reply with the <say-once> block from the session briefing.")"
+      ctx="$ctx${ctx:+
+
+}say-once: this message may set a rule. If it does, it applies to new work: don't search for or change existing code to follow it unless the person asks for that too. Do what else the message asks, then end your final reply with the <say-once> block from the session briefing."
     fi
+    [ -n "$ctx" ] && printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' "$(so_json_str "$ctx")"
     ;;
   PostToolUse)
     f=$(printf '%s' "$input" | so_json_get file_path) || f=$(printf '%s' "$input" | so_json_get notebook_path) || exit 0

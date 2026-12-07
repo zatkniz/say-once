@@ -71,3 +71,25 @@ so_enforce() {
   printf 'D\nThis breaks a rule of this project (%s)%s.\nRule: %s\nSource: %s\n' "$what" \
     "$([ "$n" -gt 1 ] && printf ', broken %s times so far' "$((n - 1))")" "$body" "$src"
 }
+
+# so_prompt_rules PROMPT: the text of each active block command rule whose command the prompt asks for
+# in words, for that turn's context. A guard before the command is not enough when the model answers
+# in words or reaches the same end another way. Only block rules, so context stays small. The
+# command's words other than the tool (publish in npm publish, push and force in git push --force)
+# must each start a word of the prompt; a one-word command must appear itself. Not a breach.
+so_prompt_rules() {
+  local f sc words want norm
+  ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
+  norm=" $(printf '%s' "$1" | so_norm_text) "
+  for f in "$P/$SO_LESSONS"/*.md; do
+    [ "$(so_fm "$f" status)" = active ] && [ "$(so_fm "$f" level)" = block ] || continue
+    sc=$(so_fm "$f" scope)
+    case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
+    want=$(printf '%s' "$words" | so_norm_text)
+    case "$want" in *" "*) want=${want#* } ;; esac
+    [ -n "$want" ] || continue
+    printf '%s' "$want" | tr ' ' '\n' | LC_ALL=C awk -v p="$norm" 'NF { if (!index(p, " " $0)) bad = 1 } END { exit bad }' || continue
+    printf '\nThis project blocks `%s`. The person'"'"'s message asks for it; don'"'"'t do it, or reach the same result another way. Say so and offer what the rule allows.\nRule: %s\nSource: %s\n' \
+      "$words" "$(so_body "$f")" "$(so_source "$f")"
+  done
+}

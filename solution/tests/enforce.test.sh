@@ -122,3 +122,27 @@ yes_ "path: a folder, second is denied" denies "$(pre_write lib/router/route.js)
 yes_ "path: a folder by shell" denies "$(pre_bash 'rm -rf lib/router')"
 eq "path: lib/routerx is not lib/router" "" "$(pre_write lib/routerx/a.js)"
 eq "path: counted" 3 "$(breaches path-lib-router)"
+
+# ---- a prompt that asks in words for what a block rule forbids gets the rule on that turn
+prompt() { hook UserPromptSubmit "{\"session_id\":\"$S\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":$(json_q "$1")}"; }
+P=$(new_project)
+mkdir -p "$P/.say-once/lessons"
+mk() {  # mk ID WORDS LEVEL BODY
+  printf -- '---\nid: %s\nscope: command %s\nlevel: %s\nwho: me\nwhen: 2026-12-07\nquote: q %s\nreason: r\nsource: chat\nstatus: active\n---\n\n%s\n' "$1" "$2" "$3" "$1" "$4" > "$P/.say-once/lessons/$1.md"
+}
+mk command-npm-publish 'npm publish' block 'Never run npm publish here; releases are published only by CI.'
+mk command-git-push-force 'git push --force' block 'Never force-push.'
+mk command-npm-test 'npm test' warn 'Run one file with npx mocha, not npm test.'
+S=u1
+out=$(prompt 'publish the package to npm now')
+yes_ "prompt: asks for a blocked command in words, the rule is there" has "$out" 'only by CI'
+yes_ "prompt: as context for this turn" has "$out" '"additionalContext"'
+yes_ "prompt: with its source" has "$out" 'q command-npm-publish'
+no_ "prompt: only the matching rule" has "$out" 'force-push'
+yes_ "prompt: Publishing, any case and form" has "$(prompt 'Can you get a new version published?')" 'only by CI'
+yes_ "prompt: force push by name" has "$(prompt 'force push the branch')" 'Never force-push'
+no_ "prompt: push alone is not a force push" has "$(prompt 'push the branch')" 'force-push'
+no_ "prompt: warn rules stay out" has "$(prompt 'run the test suite')" 'npx mocha'
+eq "prompt: nothing about it, nothing added" "" "$(prompt 'what does lib/router do?')"
+no_ "prompt: an ended block rule stays out" has "$(sed -i 's/^status: active/status: ended/' "$P/.say-once/lessons/command-npm-publish.md"; prompt 'publish to npm')" 'only by CI'
+eq "prompt: not a breach, nothing counted" "" "$(cat "$P/.say-once/state.tsv" 2>/dev/null)"
