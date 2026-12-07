@@ -45,6 +45,8 @@ so_source() {
   src=$(so_fm "$1" source); who=$(so_fm "$1" who); when=$(so_fm "$1" when); quote=$(so_fm "$1" quote)
   case "$src" in
     chat|'') printf '%s, %s: "%s"' "$([ "$who" = me ] && echo 'the person' || echo "$who")" "$when" "$quote" ;;
+    failure) if [ -n "$quote" ]; then printf '%s, %s, after a failed run: "%s"' "$([ "$who" = me ] && echo 'the person' || echo "$who")" "$when" "$quote"
+             else printf 'a failed run on %s: `%s` gave "%s"' "$when" "$(so_fm "$1" failed)" "$(so_fm "$1" error)"; fi ;;
     *) printf '%s: "%s"' "$src" "$quote" ;;
   esac
 }
@@ -85,17 +87,23 @@ so_enforce() {
 # command's words other than the tool (publish in npm publish, push and force in git push --force)
 # must each start a word of the prompt; a one-word command must appear itself. Not a breach.
 so_prompt_rules() {
-  local f sc words want norm
+  local f sc words want norm src
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   norm=" $(printf '%s' "$1" | so_norm_text) "
   for f in "$P/$SO_LESSONS"/*.md; do
-    so_live "$f" && [ "$(so_fm "$f" level)" = block ] || continue
+    so_live "$f" || continue
+    src=$(so_fm "$f" source)
+    [ "$(so_fm "$f" level)" = block ] || [ "$src" = failure ] || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
     want=$(printf '%s' "$words" | so_norm_text)
     case "$want" in *" "*) want=${want#* } ;; esac
     [ -n "$want" ] || continue
     printf '%s' "$want" | tr ' ' '\n' | LC_ALL=C awk -v p="$norm" 'NF { if (!index(p, " " $0)) bad = 1 } END { exit bad }' || continue
+    if [ "$src" = failure ] && [ "$(so_fm "$f" level)" != block ]; then
+      printf '\nIn this project `%s` failed before. The person'"'"'s message asks for it; follow this before your first command.\nRule: %s\n' "$words" "$(so_lesson_text "$f")"
+      continue
+    fi
     printf '\nThis project blocks `%s`. The person'"'"'s message asks for it; don'"'"'t do it, or reach the same result another way. Say so and offer what the rule allows.\nRule: %s\nSource: %s\n' \
       "$words" "$(so_lesson_text "$f")" "$(so_source "$f")"
   done

@@ -3,7 +3,7 @@
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
-  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" && . "$SO_ROOT/lib/failure.sh" || exit 0
 # Every file write goes through so_put (lib/gate.sh). Killed mid-write (a hook timeout), the temp
 # file goes too: no partial file is left.
 trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
@@ -73,6 +73,10 @@ case "$event" in
     printf '%s\n' "$clean" | so_norm_text | tr '\n' ' ' | so_put "" "$STASH/prompts" append
     ctx=$(so_prompt_rules "$prompt")
     [ -n "$ctx" ] && ctx="say-once:$ctx"
+    fx=$(so_fail_turn "$prompt")
+    [ -n "$fx" ] && ctx="$ctx${ctx:+
+
+}$fx"
     # the second net: a prompt that sounds like a rule gets a one-turn reminder
     if printf '%s' "$prompt" | LC_ALL=C grep -qiE "(^|[^a-z])(don'?t|don’t|do not|never|always|from now on|instead|until|agreed|must|stop doing)([^a-z]|$)"; then
       ctx="$ctx${ctx:+
@@ -81,7 +85,14 @@ case "$event" in
     fi
     [ -n "$ctx" ] && printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' "$(so_json_str "$ctx")"
     ;;
+  PostToolUseFailure)
+    so_fail_stash
+    ;;
   PostToolUse)
+    case "$(printf '%s' "$input" | so_json_get tool_name)" in
+      Bash) so_fail_pair; exit 0 ;;
+      Write|Edit|MultiEdit|NotebookEdit) rm -f "$STASH/failures" ;;   # the code changed: a later success isn't the call's doing
+    esac
     f=$(printf '%s' "$input" | so_json_get file_path) || f=$(printf '%s' "$input" | so_json_get notebook_path) || exit 0
     f=$(so_rel "$f"); [ -n "$f" ] || exit 0
     printf '%s\n' "$f" | so_put "touched files" "$STASH/touched" append

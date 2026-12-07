@@ -88,7 +88,7 @@ so_quote_ok() {
 #   E <condition in words> <rule>   the rule ends on a condition say-once will check
 #   W <> <rule>   the person said until or while, but no condition say-once can check came with it
 so_capture() {
-  local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne
+  local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne src fx
   printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level; do
     if [ -z "$rule" ] || [ -z "$quote" ]; then so_log "- $(date +%Y-%m-%d) skip: a block without rule or quote"; continue; fi
     # The quote is checked, and the id built, from scrubbed copies: a secret never reaches a file
@@ -108,6 +108,8 @@ so_capture() {
       s=always; [ -f "$STASH/touched" ] && s=$(so_infer_scope < "$STASH/touched")
       [ -n "$s" ] || s=always; inferred=1
     fi
+    src=chat; fx=""
+    fx=$(so_fail_explained "$s") && src=failure
     paths=""; refs=""
     case "$s" in
       always)     id="always-$(so_rule_id "$srule")"; dir=$SO_RULES; sline=always ;;
@@ -145,7 +147,8 @@ Why: $reason"
       echo "when: $when"
       echo "quote: $quote"
       echo "reason: $reason"
-      echo "source: chat"
+      echo "source: $src"
+      [ -n "$fx" ] && printf 'failed: %s\nerror: %s\n' "$(printf '%s\n' "$fx" | sed -n 1p)" "$(printf '%s\n' "$fx" | sed -n 2p)"
       echo "refs: $refs"
       echo "ends: $ends"
       [ -n "$into" ] && echo "ends_into: $into"

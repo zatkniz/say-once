@@ -1,0 +1,178 @@
+# Failure lessons (docs/design.md, Failure becomes a lesson). A failed shell call is kept only when
+# the call was the mistake, not the code: a different call of the same tool works later in the same
+# turn with no file edited in between, or the person explains it in the next message.
+# Stash files, one record per line, fields split by \037: tool head segment error
+#   failures   this turn's failures that can still pair; cleared by a prompt or an edit
+#   lastfail   the last failure, noise included, for the person to explain next turn
+#   explain    lastfail, handed to the turn that may explain it
+# Needs json.sh, scope.sh, gate.sh, lesson.sh, and $input $P $STASH from the hook.
+
+SO_FILTERS=',cd,pushd,popd,export,set,source,.,true,false,echo,printf,tail,head,grep,egrep,sed,awk,cat,tee,less,more,wc,sort,uniq,cut,tr,jq,column,'
+
+# so_fail_seg COMMAND: the segment that did the work: the last one that is not cd, an echo or a
+# filter like tail or grep; the last segment if every one is.
+so_fail_seg() {
+  printf '%s' "$1" | so_segments | LC_ALL=C awk -v f="$SO_FILTERS" '
+    { last = $0; t = $1; if (index(f, "," t ",") == 0) pick = $0 }
+    END { print (pick != "" ? pick : last) }' |
+    LC_ALL=C awk '{ out = ""; skip = 0
+      for (i = 1; i <= NF; i++) {
+        if (skip) { skip = 0; continue }
+        if ($i ~ /^[0-9]*(>>?|<|&>|>&)$/) { skip = 1; continue }   # operator alone: its target is next
+        if ($i ~ /^[0-9]*[<>&]/) continue
+        out = out (out == "" ? "" : " ") $i
+      }
+      print out }'
+}
+
+# so_head SEGMENT: the tool and its subcommand, up to the first flag, path or = word; two words
+# after the tool at most, three after run, run-script or exec, so a script name is kept.
+so_head() {
+  printf '%s\n' "$1" | LC_ALL=C awk '{
+    h = $1; max = 1
+    for (i = 2; i <= NF && i <= max + 1; i++) {
+      w = $i
+      if (w ~ /^-/ || w ~ /\// || w ~ /=/ || w ~ /\.[A-Za-z0-9]+$/) break
+      h = h " " w
+      if (i == 2 && (w == "run" || w == "run-script" || w == "exec")) max = 2
+    }
+    print h }'
+}
+
+# so_fail_key < ERROR: the line that says what went wrong. Line 1 (Exit code N), blank lines, npm
+# warnings and npm bookkeeping are dropped, the npm error prefix stripped; the first line left with 3
+# or more words, 200 characters at most.
+so_fail_key() {
+  LC_ALL=C awk '
+    NR == 1 { code = $0; next }
+    { l = $0; sub(/\r$/, "", l) }
+    l ~ /^npm (warn|WARN)/ { next }
+    { sub(/^npm (error|ERR!) ?/, "", l); gsub(/^[ \t]+|[ \t]+$/, "", l) }
+    l == "" || l ~ /^(code|errno|syscall|path) / || l ~ /complete log of this run/ { next }
+    split(l, w, /[ \t]+/) >= 3 { print substr(l, 1, 200); found = 1; exit }
+    END { if (!found) print tolower(code) }'
+}
+
+# so_fail_noise < ERROR: true when the output points at the project's own code: a file of the
+# project with a line number, a test failure or a compiler error. Then the code was wrong, not the call.
+so_fail_noise() {
+  local out c
+  out=$(LC_ALL=C sed 1d)
+  printf '%s\n' "$out" | LC_ALL=C grep -qE 'AssertionError|[0-9]+ failing|Tests?:.*[0-9]+ failed|SyntaxError|TypeError|ReferenceError|RangeError|error TS[0-9]+|Traceback \(most recent call last\)' && return 0
+  while IFS= read -r c; do
+    c=${c#"$P"/}; c=${c#./}
+    case "$c" in /*|node_modules/*|*/node_modules/*|'') continue ;; esac
+    [ -e "$P/$c" ] && return 0
+  done <<EOF
+$(printf '%s\n' "$out" | LC_ALL=C grep -oE '[A-Za-z0-9_./-]+\.[A-Za-z0-9]+[:(][0-9]+' | LC_ALL=C sed -E 's/[:(][0-9]+$//')
+EOF
+  return 1
+}
+
+# so_fail_stash: PostToolUseFailure on Bash. Only a real exit: a hook's deny or an interrupt is not
+# a failure of the call.
+so_fail_stash() {
+  local cmd err seg tool head key rec
+  [ "$(printf '%s' "$input" | so_json_get is_interrupt)" = true ] && return 0
+  err=$(printf '%s' "$input" | so_json_get error) || return 0
+  case "$err" in "Exit code "[0-9]*) ;; *) return 0 ;; esac
+  cmd=$(printf '%s' "$input" | so_json_get command) || return 0
+  seg=$(so_fail_seg "$cmd"); [ -n "$seg" ] || return 0
+  tool=${seg%% *}; head=$(so_head "$seg")
+  key=$(printf '%s\n' "$err" | so_fail_key)
+  rec="$tool"$'\037'"$head"$'\037'"$seg"$'\037'"$key"
+  printf '%s\n' "$rec" | so_put "failure stash" "$STASH/lastfail"
+  printf '%s\n' "$err" | so_fail_noise && return 0
+  printf '%s\n' "$rec" | so_put "failure stash" "$STASH/failures" append
+}
+
+# so_fail_pair: PostToolUse on Bash. A success pairs with the last stashed failure of its tool when
+# its head differs; the same head means the same call again, so that failure is dropped.
+so_fail_pair() {
+  local cmd seg tool head rec ftool fhead fseg fkey rest
+  [ -s "$STASH/failures" ] || return 0
+  cmd=$(printf '%s' "$input" | so_json_get command) || return 0
+  seg=$(so_fail_seg "$cmd"); [ -n "$seg" ] || return 0
+  tool=${seg%% *}; head=$(so_head "$seg")
+  rec=$(LC_ALL=C awk -F '\037' -v t="$tool" '$1 == t { r = $0 } END { print r }' "$STASH/failures")
+  [ -n "$rec" ] || return 0
+  IFS=$'\037' read -r ftool fhead fseg fkey <<EOF
+$rec
+EOF
+  if [ "$fhead" = "$head" ]; then
+    rest=$(LC_ALL=C awk -F '\037' -v t="$tool" -v h="$head" '!($1 == t && $2 == h)' "$STASH/failures")
+  else
+    rest=$(LC_ALL=C awk -F '\037' -v t="$tool" '$1 != t' "$STASH/failures")
+    so_fail_lesson "$fhead" "$fseg" "$fkey" "$seg"
+  fi
+  rm -f "$STASH/failures"
+  [ -n "$rest" ] && printf '%s\n' "$rest" | so_put "failure stash" "$STASH/failures"
+  return 0
+}
+
+# so_fail_lesson HEAD FAILED ERROR WORKED: writes the lesson. It replaces an older failure lesson on
+# the same head, never one from chat or an instruction file.
+so_fail_lesson() {
+  local id file when old src
+  id="command-$(so_slug "$1")"; file="$P/$SO_LESSONS/$id.md"; when=$(date +%Y-%m-%d)
+  old=""
+  if [ -f "$file" ]; then
+    src=$(so_fm "$file" source)
+    if [ "$src" != failure ]; then
+      so_log "- $when kept $id (command $1): a lesson from $src is not replaced by a failure; worked: $4"
+      return 0
+    fi
+    old=$(so_body "$file")
+  fi
+  {
+    echo ---
+    echo "id: $id"
+    echo "scope: command $1"
+    echo "level: note"
+    echo "who: none"
+    echo "when: $when"
+    echo "quote: "
+    echo "reason: it failed here with: $3"
+    echo "source: failure"
+    echo "failed: $2"
+    echo "error: $3"
+    echo "worked: $4"
+    echo "refs: "
+    echo "ends: never"
+    echo "status: active"
+    echo ---
+    echo
+    echo "Don't run \`$1\` here: it failed with: $3"
+    echo "Run \`$4\` instead."
+  } | so_put "lesson $id" "$file" || return 0
+  if [ -n "$old" ]; then so_log "- $when replace $id (command $1): failed, then \`$4\` worked"
+  else so_log "- $when add $id (command $1): failed, then \`$4\` worked"; fi
+  so_write_index
+}
+
+# so_fail_turn PROMPT: UserPromptSubmit. Clears the turn's failures, hands the last failure to this
+# turn, and prints a reminder when the prompt names its tool.
+so_fail_turn() {
+  local rec tool head seg key
+  rm -f "$STASH/failures" "$STASH/explain"
+  [ -s "$STASH/lastfail" ] || return 0
+  rec=$(cat "$STASH/lastfail"); rm -f "$STASH/lastfail"
+  printf '%s\n' "$rec" | so_put "failure stash" "$STASH/explain"
+  IFS=$'\037' read -r tool head seg key <<EOF
+$rec
+EOF
+  case " $(printf '%s' "$1" | so_norm_text) " in *" $(printf '%s' "$tool" | so_norm_text) "*) ;; *) return 0 ;; esac
+  printf 'say-once: in the last turn `%s` failed with: %s\nIf this message says how it really works here (what to run instead, or why it fails), record it with the <say-once> block from the session briefing, with scope `command %s`.' "$seg" "$key" "$head"
+}
+
+# so_fail_explained SCOPE: the failed segment and error line handed to this turn, as two lines, when
+# SCOPE is a command of the same tool.
+so_fail_explained() {
+  local tool head seg key
+  [ -s "$STASH/explain" ] || return 1
+  case "$1" in "command "?*) ;; *) return 1 ;; esac
+  IFS=$'\037' read -r tool head seg key < "$STASH/explain"
+  set -- ${1#command }
+  [ "$1" = "$tool" ] || return 1
+  printf '%s\n%s\n' "$seg" "$key"
+}
