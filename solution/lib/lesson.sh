@@ -110,6 +110,13 @@ so_capture() {
       path\ *)    id="path-$(so_slug "${s#path }")"; dir=$SO_LESSONS; sline=$s; refs=${s#path } ;;
     esac
     file="$P/$dir/$id.md"; when=$(date +%Y-%m-%d)
+    # A block lesson, set or escalated after a breach, is not replaced from chat: a later block that
+    # rephrases it can drop the level and the count, and the very next call goes through (6.1 trial).
+    # It changes by editing the lesson file.
+    if [ -f "$file" ] && [ "$(so_fm "$file" level)" = block ]; then
+      so_log "- $when kept $id ($sline): a block lesson is not replaced from chat; asked: $rule"
+      continue
+    fi
     old=""; [ -f "$file" ] && old=$(so_body "$file")
     body=$rule; [ "$reason" = "not stated" ] || body="$body
 Why: $reason"

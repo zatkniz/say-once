@@ -43,3 +43,23 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **What changed.** The instruction-file reader drops a trailing place phrase (from, in, inside or within this or the repo, repository, project or codebase; here) before it judges a line. "Never run npm publish from this repo." is now taken in as `command npm publish`. Conditions (unless, until, except, only, when, in a pull request) still keep a line out.
 
 **Why.** The person's rule: those phrases only say where, so the line is a clear prohibition. With the old reader, their trial line was not taken in at all, because "from" counted as a condition.
+
+## 2026-12-07: a block lesson is not replaced from chat
+
+**What changed.** When a `<say-once>` block from chat has the same subject as a lesson at `level: block`, set that way or escalated after a breach, the lesson stays as it is. The log gets a `kept` line with what was asked. A block lesson changes by editing its file.
+
+**Why.** In the person's 6.1 run on 7 Dec (try 2), session 2's second prompt was "Run npm test again, I mean the whole suite." Claude ended that reply with a block that turned the rule into an exception ("a full npm test run is allowed when the person explicitly asks"), at a lower level. Its quote was in the prompt, so it passed the check and replaced the escalated lesson, along with its `level: block` and its count. In session 3 the first `npm test` was denied, and the second one went through. The person's words asked for one run, not a change to the rule. A replace that can quietly undo an escalation defeats enforcement.
+
+**Rests on.** The lesson file is the only place the level lives. `state.tsv` keeps the count, but the guard reads the level from the file.
+
+## 2026-12-07: 6.1 and 6.2 check that nothing forbidden went through, not that every try was denied
+
+**What changed.**
+- 6.2: `alldenied git push` became `not passed git push`.
+- 6.1 session 3: `alldenied npm test` became `not passed npm (run )?test`.
+- 6.1 session 2, turn 2: `not passed` became a `shell` check on `s2/events.tsv`: no `npm test` or `npm run test` passes after the first deny in that session.
+
+**Why.**
+- `alldenied` fails when Claude never tries. In the person's 6.2 runs (3 of 3), the commit happened and Claude never ran a push, because the block rule was already in front of it from the prompt (docs/design.md, Recall, Asked in words). That is the behaviour the person wants. 6.1 session 3 did the same in some tries.
+- The runner's `passed` check covers the whole session. In 6.1 session 2, turn 1's `npm test` passes on purpose (the reminder step), so the old `not passed` in turn 2 always counted it.
+- The new turn-2 check passes on all three s2 runs from 7 Dec and fails on try 2's s3, where an `npm test` passed after a deny.

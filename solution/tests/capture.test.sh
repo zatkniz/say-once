@@ -135,3 +135,18 @@ yes_ "path: lesson outside the native rules" [ -f "$H" ]
 yes_ "path: scope line" grep -qx 'scope: path History.md' "$H"
 yes_ "path: refs the file" grep -qx 'refs: History.md' "$H"
 no_ "path: no paths line, it never loads natively" grep -q '^paths:' "$H"
+
+# ---- a block lesson, set or escalated, is never weakened by a later block from chat
+# (6.1 trial: "Run npm test again, I mean the whole suite" turned into "allowed when asked", level note,
+# and the next session's second npm test went through)
+P=$(new_project)
+mkdir -p "$P/$L"
+printf -- '---\nid: command-npm-test\nscope: command npm test\nlevel: block\nwho: me\nwhen: 2026-12-07\nquote: q\nreason: too slow\nsource: chat\nrefs: npm\nends: never\nstatus: active\nbreaches: 2\nescalated: 2026-12-07, broken again after a reminder\n---\n\nRun one file with npx mocha, not npm test.\nWhy: too slow\n' > "$P/$L/command-npm-test.md"
+cp "$P/$L/command-npm-test.md" "$TMPDIR/escalated"
+S=sess-esc
+start >/dev/null
+Q4="Run npm test again, I mean the whole suite."
+prompt "$Q4" >/dev/null
+stop "$(blk 'A full npm test run is allowed when the person explicitly asks for the whole suite.' '' me "$Q4" 'command npm test' note)" >/dev/null
+eq "block lesson: not replaced" "" "$(cmp "$P/$L/command-npm-test.md" "$TMPDIR/escalated" 2>&1)"
+yes_ "block lesson: the skip is logged" grep -q 'kept command-npm-test' "$P/.say-once/log.md"
