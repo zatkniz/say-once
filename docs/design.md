@@ -19,6 +19,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
+| `.say-once/stale.tsv`, `refs.tsv` | Stale flags (id, ref, suggestion, date); script commands as first named | Kept out of lesson files for the same reason as `state.tsv`. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
 | `CLAUDE.md` | Untouched: say-once never writes to it | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
@@ -104,7 +105,13 @@ An ended lesson gets `status: ended` and `ended: <date>, <cause>`, and the log a
 
 **Saying it back.** When a captured lesson has an `ends:` condition, the Stop hook asks the model to tell the person, in one line, the condition in words ("ends when the branch app-refactor is merged into master"). When the quote says until, while or for now and no checkable condition came with it, the model tells the person it stays until they say otherwise.
 
-**Stale** is a separate check at session start. Every `refs` entry that no longer exists flags the lesson in the index and the log and in the briefing. It runs on its own because a `paths:` lesson whose folder is gone silently never loads (#5).
+**Stale** is a separate check at session start (`lib/stale.sh`), after expiry: nobody set a condition, but the code moved. It never ends a lesson.
+- **Refs.** At capture, `refs:` gets what the rule, reason and quote name that exists right then: paths and project commands (a word with a `/` or an extension), and package.json scripts named as `npm test`, `npm run x`, `yarn x` as `script:<name>`. Global tools (mocha, git) are not refs. A script's command is kept in `.say-once/refs.tsv` the first time it is named.
+- **Check.** Every ref of every active lesson: a path with `test -e`, a script against `package.json`.
+- **Replacement,** only when obvious: a rename git saw (staged, then committed), else a single file of the same name, else a single script that runs the same command. Otherwise no suggestion.
+- **Flag.** `.say-once/stale.tsv` (id, ref, suggestion, date), the index (`stale: test/support/env.js gone, maybe test/support/setup.js`) and the log, once. The briefing names it once, in the session it is found, and tells the model not to repeat the reason as fact. Later, when the lesson is used, its text carries one note line. When the ref is back the flag clears with a `fresh` log line.
+
+It runs on its own because a `paths:` lesson whose folder is gone silently never loads (#5).
 
 ## Adoption of existing instructions
 

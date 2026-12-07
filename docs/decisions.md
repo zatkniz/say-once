@@ -71,3 +71,9 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's rule for step 10: knowing when a rule stopped being true is the part they care about most, kept apart from staleness. They want to see a condition was understood as something checkable.
 
 **Rests on.** Claude Code loads every file in `.claude/rules/` whatever its frontmatter (#5), so an ended native lesson has to leave that folder.
+
+## 2026-12-07: a lesson whose path or script is gone is flagged, not ended
+
+**What changed.** At session start every path, script and project command an active lesson names is checked. A gone one flags the lesson in the index, the log and the briefing (once), with a replacement when git saw a rename, one file has the same name, or one script runs the same command. Refs are now taken from the rule, reason and quote at capture; a command scope's tool is no longer a ref.
+
+**Why.** The person's rule for step 10: staleness is kept apart from conditions. Nobody said when the rule ends, so say-once can't end it; it can only say the rule's ground moved and let the person decide.

@@ -35,7 +35,7 @@ EOF
       warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
       *) so_shown "$id" && continue
          so_mark "$id"
-         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_body "$f")" ;;
+         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_lesson_text "$f")" ;;
     esac
   done
 }
@@ -75,7 +75,7 @@ $(printf '%s' "$pats" | tr ',' '\n')
 EOF
     [ -n "$hit" ] || continue
     so_mark "$id"
-    printf '\nA rule for %s:\n%s\n' "$(so_fm "$f" scope | sed 's/^folder //')" "$(so_body "$f")"
+    printf '\nA rule for %s:\n%s\n' "$(so_fm "$f" scope | sed 's/^folder //')" "$(so_lesson_text "$f")"
   done
 }
 

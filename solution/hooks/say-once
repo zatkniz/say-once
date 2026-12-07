@@ -3,7 +3,7 @@
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
-  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
 # Every file write goes through so_put (lib/gate.sh). Killed mid-write (a hook timeout), the temp
 # file goes too: no partial file is left.
 trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
@@ -53,6 +53,7 @@ EOF
   [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
   notes=$(so_endnotes)
   [ -n "$notes" ] && printf '\nLessons that ended since last time; their files stay for the record:\n%s\n' "$notes"
+  [ -n "$stale" ] && printf '\nsay-once found stale lessons: a path or script they name is gone.\n%s\n' "$stale"
   return 0
 }
 
@@ -61,6 +62,7 @@ case "$event" in
     find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'say-once-*' -mtime +1 -exec rm -rf {} + 2>/dev/null
     so_adopt
     so_expire_all
+    stale=$(so_stale_all)
     briefing
     ;;
   UserPromptSubmit)

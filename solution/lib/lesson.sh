@@ -36,9 +36,11 @@ so_log() {
 # so_write_index: .say-once/INDEX.md, rebuilt from the lesson files.
 so_write_index() {
   local f
+  local st
   { printf '# say-once lessons\n\nid | scope | level | status. Folder and command lessons load only where they apply.\n\n'
     so_all_lessons | while IFS= read -r f; do
-      printf -- '- %s | %s | %s | %s\n' "$(basename "$f" .md)" "$(so_fm "$f" scope)" "$(so_fm "$f" level)" "$(so_fm "$f" status)"
+      st=$(so_stale_words "$(basename "$f" .md)")
+      printf -- '- %s | %s | %s | %s%s\n' "$(basename "$f" .md)" "$(so_fm "$f" scope)" "$(so_fm "$f" level)" "$(so_fm "$f" status)" "${st:+ | stale: $st}"
     done
   } | so_put index "$P/.say-once/INDEX.md"
 }
@@ -110,9 +112,12 @@ so_capture() {
     case "$s" in
       always)     id="always-$(so_rule_id "$srule")"; dir=$SO_RULES; sline=always ;;
       folder\ *)  id="folder-$(so_slug "${s#folder }")"; dir=$SO_RULES; sline="folder ${s#folder }/"; paths="${s#folder }/**"; refs="${s#folder }/" ;;
-      command\ *) id="command-$(so_slug "${s#command }")"; dir=$SO_LESSONS; sline=$s; refs=${s#command }; refs=${refs%% *} ;;
+      command\ *) id="command-$(so_slug "${s#command }")"; dir=$SO_LESSONS; sline=$s ;;
       path\ *)    id="path-$(so_slug "${s#path }")"; dir=$SO_LESSONS; sline=$s; refs=${s#path } ;;
     esac
+    # refs: what the lesson names that exists now, so the stale check can tell when it moves
+    refs=$( { [ -n "$refs" ] && printf '%s\n' "$refs"; so_text_refs "$rule $reason $quote $sline"; } | LC_ALL=C awk 'NF && !s[$0]++' | paste -sd ',' - | sed 's/,/, /g')
+    so_note_refcmds "$refs"
     file="$P/$dir/$id.md"; when=$(date +%Y-%m-%d)
     # A block lesson, set or escalated after a breach, is not replaced from chat: a later block that
     # rephrases it can drop the level and the count, and the very next call goes through (6.1 trial).

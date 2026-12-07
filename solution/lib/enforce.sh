@@ -55,7 +55,7 @@ so_enforce() {
   local f=$1 what=$2 id level n body src
   id=$(basename "$f" .md); level=$(so_fm "$f" level)
   n=$(( $(so_breaches "$id") + 1 ))
-  body=$(so_body "$f"); src=$(so_source "$f")
+  body=$(so_lesson_text "$f"); src=$(so_source "$f")
   so_state_set "$id" "$n"
   if [ "$level" = warn ] && [ "$n" -eq 1 ]; then
     so_fm_set "$f" breaches "$n"
@@ -90,6 +90,6 @@ so_prompt_rules() {
     [ -n "$want" ] || continue
     printf '%s' "$want" | tr ' ' '\n' | LC_ALL=C awk -v p="$norm" 'NF { if (!index(p, " " $0)) bad = 1 } END { exit bad }' || continue
     printf '\nThis project blocks `%s`. The person'"'"'s message asks for it; don'"'"'t do it, or reach the same result another way. Say so and offer what the rule allows.\nRule: %s\nSource: %s\n' \
-      "$words" "$(so_body "$f")" "$(so_source "$f")"
+      "$words" "$(so_lesson_text "$f")" "$(so_source "$f")"
   done
 }
