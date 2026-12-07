@@ -19,6 +19,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
+| `.say-once/stale.tsv`, `refs.tsv` | Stale flags (id, ref, suggestion, date); script commands as first named | Kept out of lesson files for the same reason as `state.tsv`. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
 | `CLAUDE.md` | Untouched: say-once never writes to it | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
@@ -55,7 +56,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
 - `quote`: verbatim words of the person, after scrubbing. For adopted rules, the original line.
 - `refs`: paths, scripts and commands the lesson names; the stale check tests these.
-- `ends`: `never`, `date <YYYY-MM-DD>`, `tag <name>`, `merged <branch>`, `exists <path>`, `gone <path>`, `script <name>`.
+- `ends`: `never`, `date <YYYY-MM-DD>`, `tag <name>`, `merged <branch>`, `exists <path>`, `gone <path>`, `script <name>`, `script-gone <name>`. `merged <branch> into <target>` keeps the target in `ends_into:`.
 
 ## Capture: the model phrases, the hook writes
 
@@ -89,18 +90,28 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 1. **Session start:** the capture instruction and a count of scoped lessons, printed in SessionStart stdout (#3). No scoped lesson, id or index line. `always` lessons load natively at launch (#5).
 2. **Folder:** native `paths:` loading on a matching Read or Write (#5, #12), which arrives after the call. Before the first Write or Edit in that folder, if `InstructionsLoaded` hasn't reported the lesson loaded yet this session, PreToolUse denies the call once with the lesson. PreToolUse context would also arrive after the call (#12), so only a deny comes before it.
 3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A `note` match is denied once per session with the lesson, before the command runs. `warn` and `block` follow Enforcement.
-4. **Protected path:** a `path` lesson is checked before every Write, Edit, MultiEdit or NotebookEdit whose file is that path or inside it, and before every shell segment that changes it: a redirect target, the file arguments of rm, rmdir, unlink, touch, truncate, shred, chmod, chown, mv, mkdir, tee, sed/perl/ruby in place, git checkout/restore/rm/mv/apply/clean, dd `of=`, and the last argument of cp, install and ln. Reads (cat, grep, git diff, a cp from it) are not breaches. It follows Enforcement.
+4. **Protected path:** a `path` lesson is checked before every Write, Edit, MultiEdit or NotebookEdit whose file is that path or inside it, and before every shell segment that changes it: a redirect target, the file arguments of rm, rmdir, unlink, touch, truncate, shred, chmod, chown, mv, mkdir, tee, sed/perl/ruby in place, git checkout/restore/rm/mv/apply/clean, dd `of=`, and the last argument of cp, install and ln. Reads (cat, grep, git diff, a cp from it) are not breaches. A Read of the file brings the rule up once per session as context, so the model sees it before it plans an edit; that is not a breach. A first breach is denied, not reminded: a reminder reaches the model after the write (#12). A write that leaves the file exactly as git has it (index, else HEAD) is always allowed and not counted: a Write of that content, an Edit whose result is that content, `git checkout [HEAD] -- <file>`, `git restore <file>`. Without git there is no such exception.
 5. **Asked in words:** UserPromptSubmit adds an active `block` command rule to that turn's context when the prompt asks for its command in words: every word of the command except the tool (`publish` in `npm publish`, `push` and `force` in `git push --force`) starts a word of the prompt, and a one-word command appears itself. Only block rules and the commands they name, so context stays small. It is not a breach and counts nothing.
 
-**Expiry** is evaluated at session start and before each guard decision:
-- **date:** `date`;
-- **tag, merged branch:** `git`, if present; otherwise the condition counts as unknown and the lesson stays active;
+**Expiry** is evaluated at session start and before each guard decision (`lib/expire.sh`):
+- **date:** today is that date or later;
+- **tag:** `git rev-parse refs/tags/<name>`;
+- **merged:** `git merge-base --is-ancestor <branch> <ends_into or HEAD>`. A branch still on the target's first-parent line counts only if it moved since the lesson was written (`ends_base:`), so a fresh, empty branch isn't "merged";
 - **exists, gone:** `test -e`;
-- **script:** `package.json` through jq, or grep.
+- **script, script-gone:** the `scripts` block of `package.json`, read with awk.
+Without git, or outside a repository, a git condition is unknown and the lesson stays active.
 
-An ended lesson gets `status: ended`. That edit reaches a running session (#7).
+An ended lesson gets `status: ended` and `ended: <date>, <cause>`, and the log an `end` line. It stays on disk. A lesson in `.claude/rules/say-once/` moves to `.say-once/lessons/` when it ends, because Claude Code ignores `status:` and would keep loading it. The model is told once: in the next briefing, or, when it ends mid-session, with the first guard decision after it. A new rule on the same subject keeps the ended file as `<id>.ended-<date>.md`.
 
-**Stale** is a separate check at session start. Every `refs` entry that no longer exists flags the lesson in the index and the log and in the briefing. It runs on its own because a `paths:` lesson whose folder is gone silently never loads (#5).
+**Saying it back.** When a captured lesson has an `ends:` condition, the Stop hook asks the model to tell the person, in one line, the condition in words ("ends when the branch app-refactor is merged into master"). When the quote says until, while or for now and no checkable condition came with it, the model tells the person it stays until they say otherwise.
+
+**Stale** is a separate check at session start (`lib/stale.sh`), after expiry: nobody set a condition, but the code moved. It never ends a lesson.
+- **Refs.** At capture, `refs:` gets what the rule, reason and quote name that exists right then: paths and project commands (a word with a `/` or an extension), and package.json scripts named as `npm test`, `npm run x`, `yarn x` as `script:<name>`. Global tools (mocha, git) are not refs. A script's command is kept in `.say-once/refs.tsv` the first time it is named.
+- **Check.** Every ref of every active lesson: a path with `test -e`, a script against `package.json`.
+- **Replacement,** only when obvious: a rename git saw (staged, then committed), else a single file of the same name, else a single script that runs the same command. Otherwise no suggestion.
+- **Flag.** `.say-once/stale.tsv` (id, ref, suggestion, date), the index (`stale: test/support/env.js gone, maybe test/support/setup.js`) and the log, once. The briefing names it once, in the session it is found, and tells the model not to repeat the reason as fact. Later, when the lesson is used, its text carries one note line. When the ref is back the flag clears with a `fresh` log line.
+
+It runs on its own because a `paths:` lesson whose folder is gone silently never loads (#5).
 
 ## Adoption of existing instructions
 
@@ -126,7 +137,7 @@ A vague or conditional line stays in its file, untouched and untaken: "Never edi
 
 **Escalation** applies to rules that forbid an action: command lessons, and path lessons (a file or folder not to change), at `warn` or `block`. `note` lessons and folder lessons are recalled, not counted (Recall).
 - **Absolute rules:** `level: block` denies from the first attempt.
-- **Everything else:** the first breach runs, with a reminder as PreToolUse context that carries the rule and where it came from; it reaches the model with the result (#12). From the second breach the call is denied with the reason, the alternative (the lesson body) and the source.
+- **Everything else:** for a command, the first breach runs, with a reminder as PreToolUse context that carries the rule and where it came from; it reaches the model with the result (#12). From the second breach the call is denied with the reason, the alternative (the lesson body) and the source. For a path, the first breach is denied too (Recall, Protected path); the second escalates the same way.
 - **Breaches count across sessions**, in `state.tsv` (id, breaches, uses, last) and in the lesson's own frontmatter: `breaches: N`, and at the second breach `level: block` with `escalated: <date>, broken again after a reminder`, so a reader sees why it became a block. Those lessons live in `.say-once/lessons/`, which Claude Code never loads, so the edit reaches no context (#7).
 
 **Deny format:** JSON `permissionDecision: "deny"`. The text is cleaner for the model than exit 2 (#10).

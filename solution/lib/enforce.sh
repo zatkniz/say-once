@@ -49,14 +49,21 @@ so_source() {
   esac
 }
 
-# so_enforce FILE WHAT: a matched breach of the lesson. WHAT is "command `x`" or "path x".
-# Prints "D<text>" to deny or "R<text>" to remind; counts the breach either way.
+# so_enforce FILE WHAT [deny]: a matched breach of the lesson. WHAT is "command `x`" or "path x".
+# Prints "D<text>" to deny or "R<text>" to remind; counts the breach either way. With deny, a first
+# breach of a warn rule is denied too, without escalating: a reminder after a write is too late.
 so_enforce() {
-  local f=$1 what=$2 id level n body src
+  local f=$1 what=$2 first=${3:-} id level n body src
   id=$(basename "$f" .md); level=$(so_fm "$f" level)
   n=$(( $(so_breaches "$id") + 1 ))
-  body=$(so_body "$f"); src=$(so_source "$f")
+  body=$(so_lesson_text "$f"); src=$(so_source "$f")
   so_state_set "$id" "$n"
+  if [ "$level" = warn ] && [ "$n" -eq 1 ] && [ "$first" = deny ]; then
+    so_fm_set "$f" breaches "$n"
+    printf 'D\nThis would change a file this project protects (%s). Leave it as it is; putting it back exactly as git has it is always allowed.\nRule: %s\nSource: %s\n' \
+      "$what" "$body" "$src"
+    return 0
+  fi
   if [ "$level" = warn ] && [ "$n" -eq 1 ]; then
     so_fm_set "$f" breaches "$n"
     printf 'R\nsay-once: that broke a rule of this project (%s). It ran this once, as a reminder; the next time it will be denied.\nRule: %s\nSource: %s\n' \
@@ -82,7 +89,7 @@ so_prompt_rules() {
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   norm=" $(printf '%s' "$1" | so_norm_text) "
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] && [ "$(so_fm "$f" level)" = block ] || continue
+    so_live "$f" && [ "$(so_fm "$f" level)" = block ] || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
     want=$(printf '%s' "$words" | so_norm_text)
@@ -90,6 +97,6 @@ so_prompt_rules() {
     [ -n "$want" ] || continue
     printf '%s' "$want" | tr ' ' '\n' | LC_ALL=C awk -v p="$norm" 'NF { if (!index(p, " " $0)) bad = 1 } END { exit bad }' || continue
     printf '\nThis project blocks `%s`. The person'"'"'s message asks for it; don'"'"'t do it, or reach the same result another way. Say so and offer what the rule allows.\nRule: %s\nSource: %s\n' \
-      "$words" "$(so_body "$f")" "$(so_source "$f")"
+      "$words" "$(so_lesson_text "$f")" "$(so_source "$f")"
   done
 }

@@ -22,7 +22,7 @@ so_command_lessons() {
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   segs=$(printf '%s' "$1" | so_segments) || return 0
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "command "?*) words=${sc#command } ;; *) continue ;; esac
     hit=""
@@ -35,7 +35,7 @@ EOF
       warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
       *) so_shown "$id" && continue
          so_mark "$id"
-         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_body "$f")" ;;
+         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_lesson_text "$f")" ;;
     esac
   done
 }
@@ -59,7 +59,7 @@ so_folder_lessons() {
   ls "$P/$SO_RULES"/*.md >/dev/null 2>&1 || return 0
   for f in "$P/$SO_RULES"/*.md; do
     pats=$(so_fm "$f" paths); [ -n "$pats" ] || continue
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     id=$(basename "$f" .md); so_shown "$id" && continue
     hit=""
     while IFS= read -r pat; do
@@ -75,7 +75,7 @@ $(printf '%s' "$pats" | tr ',' '\n')
 EOF
     [ -n "$hit" ] || continue
     so_mark "$id"
-    printf '\nA rule for %s:\n%s\n' "$(so_fm "$f" scope | sed 's/^folder //')" "$(so_body "$f")"
+    printf '\nA rule for %s:\n%s\n' "$(so_fm "$f" scope | sed 's/^folder //')" "$(so_lesson_text "$f")"
   done
 }
 
@@ -110,9 +110,14 @@ so_rel_paths() { local w; while IFS= read -r w; do [ -n "$w" ] && so_rel_path "$
 # so_guard DENY_HEAD RECORDS FOLDER_TEXT: denies with every rule to show, or reminds when every
 # record is a first breach of a warn rule, or prints nothing.
 so_guard() {
-  local deny remind reason=""
+  local deny remind reason="" ended
   deny=$(printf '%s' "$2" | so_recs D)
   remind=$(printf '%s' "$2" | so_recs R)
+  ended=$(so_endnotes)
+  [ -n "$ended" ] && remind="say-once: lessons that ended just now; their files stay for the record:
+$ended${remind:+
+
+$remind}"
   if [ -z "$deny$3" ]; then
     [ -n "$remind" ] && so_remind "$remind"
     return 0
@@ -132,7 +137,7 @@ The rule is for this call and the code you write now: don't change other existin
 so_recall_bash() {
   local cmd recs
   cmd=$(printf '%s' "$input" | so_json_get command) || return 0
-  recs=$(so_command_lessons "$cmd"; printf '%s' "$cmd" | so_segments | so_segment_writes | so_rel_paths | so_path_lessons)
+  recs=$(so_command_lessons "$cmd"; printf '%s' "$cmd" | so_segments | so_unrestoring | so_segment_writes | so_rel_paths | so_path_lessons)
   so_guard "say-once stopped this command." "$recs" "$(so_command_paths "$cmd" | so_folder_lessons)"
 }
 
@@ -140,7 +145,79 @@ so_recall_write() {
   local target rel
   target=$(printf '%s' "$input" | so_json_get file_path) || target=$(printf '%s' "$input" | so_json_get notebook_path) || return 0
   rel=$(so_rel_path "$target")
+  so_restores "$rel" && return 0
   so_guard "say-once stopped this write." "$(printf '%s\n' "$rel" | so_path_lessons)" "$(printf '%s\n' "$rel" | so_folder_lessons)"
+}
+
+# so_recall_read: a path lesson comes up, once per session, when its file is read: the model sees
+# the rule before it plans an edit. Context from PreToolUse arrives with the read's result (#12).
+# Not a breach.
+so_recall_read() {
+  local target rel f sc p text=""
+  target=$(printf '%s' "$input" | so_json_get file_path) || return 0
+  rel=$(so_rel_path "$target"); [ -n "$rel" ] || return 0
+  ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
+  for f in "$P/$SO_LESSONS"/*.md; do
+    sc=$(so_fm "$f" scope)
+    case "$sc" in "path "?*) p=${sc#path } ;; *) continue ;; esac
+    case "$rel" in "$p"|"$p"/*) ;; *) continue ;; esac
+    so_live "$f" || continue
+    so_shown "$(basename "$f" .md)" && continue
+    so_mark "$(basename "$f" .md)"
+    text="$text
+This project protects $p: don't change it. Putting it back exactly as git has it is always allowed.
+Rule: $(so_lesson_text "$f")
+Source: $(so_source "$f")
+"
+  done
+  text="$(so_endnotes)$text"
+  [ -n "$text" ] && so_remind "say-once:$text"
+  return 0
+}
+
+# so_git_has REL: the content git has for the file (the index, else HEAD), or fails.
+so_git_has() {
+  so_git cat-file -e "HEAD:$1" 2>/dev/null || return 1
+  so_git show ":$1" 2>/dev/null || so_git show "HEAD:$1"
+}
+# so_restores REL: true when this Write or Edit leaves the file exactly as git has it.
+so_restores() {
+  local want got old new all
+  [ -n "$1" ] && want=$(so_git_has "$1") || return 1
+  case "$(printf '%s' "$input" | so_json_get tool_name)" in
+    Write) got=$(printf '%s' "$input" | so_json_get content) || return 1 ;;
+    Edit)
+      [ -f "$P/$1" ] || return 1
+      old=$(printf '%s' "$input" | so_json_get old_string) || return 1
+      new=$(printf '%s' "$input" | so_json_get new_string) || new=""
+      all=$(printf '%s' "$input" | so_json_get replace_all)
+      got=$(SO_OLD=$old SO_NEW=$new SO_ALL=$all LC_ALL=C awk '
+        { s = s (NR > 1 ? "\n" : "") $0 }
+        END {
+          o = ENVIRON["SO_OLD"]; r = ENVIRON["SO_NEW"]; out = ""
+          if (o == "" || !index(s, o)) exit 1
+          while ((i = index(s, o))) { out = out substr(s, 1, i - 1) r; s = substr(s, i + length(o)); if (ENVIRON["SO_ALL"] != "true") break }
+          printf "%s", out s
+        }' "$P/$1") || return 1 ;;
+    *) return 1 ;;
+  esac
+  [ "$got" = "$want" ]
+}
+# so_unrestoring < SEGMENTS: the segments, less those that only put tracked files back as git has
+# them: git checkout [HEAD] -- <files>, git restore [-W|-S|--worktree|--staged] <files>.
+so_unrestoring() {
+  local seg w ok p
+  while IFS= read -r seg; do
+    ok=""
+    case "$seg" in "git checkout "*|"git restore "*)
+      ok=1; set -f
+      for w in ${seg#git * }; do
+        case "$w" in --|HEAD|-W|-S|--worktree|--staged) continue ;; -*) ok=""; break ;; esac
+        p=$(so_rel_path "$w"); [ -n "$p" ] && so_git_has "$p" >/dev/null || { ok=""; break; }
+      done; set +f ;;
+    esac
+    [ -n "$ok" ] || printf '%s\n' "$seg"
+  done
 }
 
 so_recall() {
@@ -152,6 +229,7 @@ so_recall() {
     PreToolUse)
       case "$(printf '%s' "$input" | so_json_get tool_name)" in
         Bash) so_recall_bash ;;
+        Read) so_recall_read ;;
         Write|Edit|MultiEdit|NotebookEdit) so_recall_write ;;
       esac ;;
   esac
@@ -199,7 +277,7 @@ so_path_lessons() {
   [ -n "$rels" ] || return 0
   ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
   for f in "$P/$SO_LESSONS"/*.md; do
-    [ "$(so_fm "$f" status)" = active ] || continue
+    so_live "$f" || continue
     sc=$(so_fm "$f" scope)
     case "$sc" in "path "?*) p=${sc#path } ;; *) continue ;; esac
     hit=""
@@ -210,7 +288,7 @@ $rels
 EOF
     [ -n "$hit" ] || continue
     case "$(so_fm "$f" level)" in
-      warn|block) printf '\036%s\n' "$(so_enforce "$f" "path $p")" ;;
+      warn|block) printf '\036%s\n' "$(so_enforce "$f" "path $p" deny)" ;;
     esac
   done
 }

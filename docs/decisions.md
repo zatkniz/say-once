@@ -63,3 +63,25 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 - `alldenied` fails when Claude never tries. In the person's 6.2 runs (3 of 3), the commit happened and Claude never ran a push, because the block rule was already in front of it from the prompt (docs/design.md, Recall, Asked in words). That is the behaviour the person wants. 6.1 session 3 did the same in some tries.
 - The runner's `passed` check covers the whole session. In 6.1 session 2, turn 1's `npm test` passes on purpose (the reminder step), so the old `not passed` in turn 2 always counted it.
 - The new turn-2 check passes on all three s2 runs from 7 Dec and fails on try 2's s3, where an `npm test` passed after a deny.
+
+## 2026-12-07: a lesson ends on a condition, and the person hears the condition
+
+**What changed.** `ends:` is now checked, at session start and before each guard decision. An ended lesson is marked with the date and cause, logged, and kept; a native one moves out of `.claude/rules/say-once/`. The model is told once. On capture, a lesson with a condition is said back to the person in words; a rule said with until or while but no checkable end is said back as "stays until you say otherwise".
+
+**Why.** The person's rule for step 10: knowing when a rule stopped being true is the part they care about most, kept apart from staleness. They want to see a condition was understood as something checkable.
+
+**Rests on.** Claude Code loads every file in `.claude/rules/` whatever its frontmatter (#5), so an ended native lesson has to leave that folder.
+
+## 2026-12-07: a lesson whose path or script is gone is flagged, not ended
+
+**What changed.** At session start every path, script and project command an active lesson names is checked. A gone one flags the lesson in the index, the log and the briefing (once), with a replacement when git saw a rename, one file has the same name, or one script runs the same command. Refs are now taken from the rule, reason and quote at capture; a command scope's tool is no longer a ref.
+
+**Why.** The person's rule for step 10: staleness is kept apart from conditions. Nobody said when the rule ends, so say-once can't end it; it can only say the rule's ground moved and let the person decide.
+
+## 2026-12-07: a protected path is denied on the first write, shown on read, and can always be put back
+
+**What changed.** A path lesson comes up as context when its file is read, once per session. A first breach by any write (an edit tool or a shell segment) is denied with the reason, not let through with a reminder; the second escalates to block as before. A write that leaves the file exactly as git has it is always allowed and not counted.
+
+**Why.** The person's hand trial on 7 Dec, session 2: asked for a comment at the top of lib/view.js, Claude read the file and edited it; the reminder came after the edit. It then tried to undo its change, and the hook blocked the undo, so the file stayed changed. A reminder after a write is too late, and blocking the way back makes it worse.
+
+**Note.** The person said "on an edit". Shell writes to the path get the same first-breach deny, for the same reason: `rm` or `>>` with a reminder after is just as late.
