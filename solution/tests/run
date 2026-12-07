@@ -1,0 +1,24 @@
+#!/bin/bash
+# Runs every tests/*.test.sh. On macOS run it with /bin/bash (3.2), the bash the hooks get.
+#   solution/tests/run            all files
+#   solution/tests/run lib        only lib.test.sh
+here=$(cd "$(dirname "$0")" && pwd)
+SOLUTION=$(cd "$here/.." && pwd)
+export SOLUTION
+# Hooks keep their session stash in $TMPDIR: give the tests their own.
+TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/so-tests.XXXXXX") || exit 1
+export TMPDIR
+trap 'rm -rf "$TMPDIR"' EXIT
+
+out="$TMPDIR/out"
+: > "$out"
+for t in "$here"/*.test.sh; do
+  case "$t" in *"/${1:-}"*.test.sh) ;; *) continue ;; esac
+  echo "# $(basename "$t")" | tee -a "$out"
+  /bin/bash "$t" 2>&1 | tee -a "$out"
+done
+passed=$(grep -c '^ok - ' "$out")
+failed=$(grep -c '^not ok - ' "$out")
+echo
+echo "$passed passed, $failed failed ($BASH_VERSION)"
+[ "$failed" -eq 0 ] && [ "$passed" -gt 0 ]
