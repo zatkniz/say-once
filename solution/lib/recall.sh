@@ -6,10 +6,10 @@
 #   folder lessons:  Claude Code loads them on a Read or Write there (#5, #12), after the call, and
 #                    never for a shell command. So before the first Write or Edit in the folder, and
 #                    before the first shell command that names a path in it, if not loaded yet.
-# Needs json.sh, scope.sh, lesson.sh, and $input $P $STASH from the hook.
+# Needs json.sh, scope.sh, gate.sh, lesson.sh, and $input $P $STASH from the hook.
 
 so_shown() { [ -f "$STASH/shown" ] && grep -qxF "$1" "$STASH/shown"; }
-so_mark() { mkdir -p "$STASH" && printf '%s\n' "$1" >> "$STASH/shown"; }
+so_mark() { printf '%s\n' "$1" | so_put "shown list" "$STASH/shown" append; }
 so_deny() {
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":%s}}\n' \
     "$(so_json_str "$1")"

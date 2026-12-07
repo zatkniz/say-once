@@ -1,0 +1,13 @@
+**Their words:**
+Now it should catch the usual key and token formats, private key blocks, credentials in URLs, long high entropy strings, I don't know, and any value whatever from the project's .env files. The hook can read those to compare, but never prints, logs, or passes them to the model. On a hit, the text isn't stored, and the health log says so without the value. Test first with the two secret scenarios as cases, commit when green. Then reset the test project and put a .env file in it with one made up token so I can try it by hand. Tell me the made up value.
+
+**What I did:**
+I wrote solution/tests/secrets.test.sh first: 7.1 and 7.2 played through the hook, each key format, look-alikes that must survive, .env parsing, the gate, and a check that nothing but the gate writes to the project or the stash. It failed 40 of 77 against the old code.
+I rewrote lib/scrub.sh as one awk program that reads the .env files itself, and added lib/gate.sh (so_put, so_clean, so_health). Lessons, index, log, health log, prompt stash, touched and shown lists now all go through so_put. Lesson ids come from the scrubbed rule. The marker is now [redacted]. A hit redacts the secret and keeps the rest, because 7.1 and 7.2 both need their lesson to exist. Short .env values count only under a secret-looking name. I wrote down both choices in docs/decisions.md and updated docs/design.md.
+All 210 tests pass under gawk and mawk. busybox awk fails on main too, so it says nothing. A download of BWK awk (the macOS one) to test with was denied by the permission check, so I didn't test on it.
+close-step check: tests OK; claude plugin validate can't run in this shell (only claude -p), and plugin.json and hooks.json are unchanged. The scan hits are the scrubber's own patterns, its .env read, a ../ guard and URLs in test strings. The shell had no git identity, so I committed 5ab83ae with their name and email from the earlier commits, set as environment variables for that one commit. Not pushed.
+I couldn't reset nsit-lab/app: the folder isn't connected and the access dialog couldn't open because the Claude desktop window wasn't available. I generated a made-up 20-character value for REGISTRY_TOKEN and gave them the commands.
+
+**Files changed:** solution/lib/scrub.sh, solution/lib/gate.sh (new), solution/lib/lesson.sh, solution/lib/recall.sh, solution/hooks/say-once, solution/tests/secrets.test.sh (new), solution/tests/lib.test.sh, docs/design.md, docs/decisions.md
+
+**Where it stands:** committed on step/8-write-gate (5ab83ae). Test project reset blocked: waiting for them to open the desktop app or run the reset themselves.

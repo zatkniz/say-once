@@ -2,8 +2,12 @@
 # say-once: every hook event comes through here.   say-once <Event> < hook JSON
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
-. "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/scope.sh" &&
+. "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
   . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
+# Every file write goes through so_put (lib/gate.sh). Killed mid-write (a hook timeout), the temp
+# file goes too: no partial file is left.
+trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
+trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"; exit 0' TERM INT HUP
 
 event=$1
 input=$(cat) || exit 0
@@ -32,7 +36,7 @@ When the person corrects you, sets a rule or a preference, or tells you about an
 rule: the rule in one line, as an instruction
 reason: why, in the person's words; empty if they gave none
 who: me, or the name of the person they say agreed
-quote: their exact words, copied verbatim, typos included
+quote: their exact words, copied verbatim, typos included, to the end of the sentence; where they typed a secret (a key, a token, a password), write [redacted] in its place and keep going
 scope: always | folder <path> | command <words> | unsaid (see below)
 ends: never | date YYYY-MM-DD | merged <branch> | exists <path> | gone <path>
 level: note | warn | block (block only when they say it must never happen)
@@ -50,15 +54,14 @@ EOF
 case "$event" in
   SessionStart)
     find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'say-once-*' -mtime +1 -exec rm -rf {} + 2>/dev/null
-    mkdir -p "$STASH" && : >> "$STASH/prompts" && : >> "$STASH/touched"
     briefing
     ;;
   UserPromptSubmit)
     prompt=$(printf '%s' "$input" | so_json_get prompt) || exit 0
-    prompt=$(printf '%s\n' "$prompt" | so_scrub "$P") || exit 0
-    mkdir -p "$STASH" || exit 0
-    printf '%s\n' "$prompt" | so_norm_text | tr '\n' ' ' >> "$STASH/prompts" && echo >> "$STASH/prompts"
-    : > "$STASH/touched"
+    rm -f "$STASH/touched"
+    # scrubbed before it is normalised: the key patterns need the text as typed
+    clean=$(printf '%s\n' "$prompt" | so_clean "prompt stash") || exit 0
+    printf '%s\n' "$clean" | so_norm_text | tr '\n' ' ' | so_put "" "$STASH/prompts" append
     # the second net: a prompt that sounds like a rule gets a one-turn reminder
     if printf '%s' "$prompt" | LC_ALL=C grep -qiE "(^|[^a-z])(don'?t|don’t|do not|never|always|from now on|instead|until|agreed|must|stop doing)([^a-z]|$)"; then
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' \
@@ -68,7 +71,7 @@ case "$event" in
   PostToolUse)
     f=$(printf '%s' "$input" | so_json_get file_path) || f=$(printf '%s' "$input" | so_json_get notebook_path) || exit 0
     f=$(so_rel "$f"); [ -n "$f" ] || exit 0
-    mkdir -p "$STASH" && printf '%s\n' "$f" | so_scrub "$P" >> "$STASH/touched"
+    printf '%s\n' "$f" | so_put "touched files" "$STASH/touched" append
     ;;
   Stop)
     [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0

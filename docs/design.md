@@ -18,6 +18,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/lessons/<id>.md` | Lessons scoped to a command | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
+| `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
 | `CLAUDE.md` | Its own content, minus adopted rules, plus one pointer line | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
@@ -49,7 +50,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 ```
 
 - `scope`: `always`, `folder <path>` or `command <first token> [args]`.
-- `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first words of the rule>`.
+- `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first 4 words of the rule>`, small words left out, 30 characters at most, so `Release notes go in History.md` is `always-release-notes-go-history`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
 - `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
@@ -59,7 +60,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 
 ## Capture: the model phrases, the hook writes
 
-The session-start briefing tells the model: when the person corrects something or an agreement is made, end the final reply with this block, after the last tool call, quoting the person's words verbatim, typos included.
+The session-start briefing tells the model: when the person corrects something or an agreement is made, end the final reply with this block, after the last tool call, quoting the person's words verbatim, typos included, to the end of the sentence. Where the person typed a secret, the model writes `[redacted]` in its place and keeps quoting: on 7 Dec, a model asked to keep a Bearer header stopped the quote at the token, and the rest of the sentence was lost.
 
 ```
 <say-once>
@@ -76,7 +77,7 @@ level: note | warn | block
 **Unsaid scope.** The model writes `scope:` only when the person said where the rule applies, and `unsaid` otherwise. The Stop hook then infers it from the files read or edited in that turn (PostToolUse stashes them, UserPromptSubmit clears the list): their deepest common folder, or `always` when there is none or no file was touched. It then returns `decision: block` with the scope it picked, so the model tells the person in one more short line (#12).
 
 The Stop hook takes it from `last_assistant_message`, which is complete (#9); the transcript is not read for the final reply (#9). It writes only if:
-1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session;
+1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session, with `[redacted]` standing for one or more words, and at least 8 characters of real words;
 2. `who` is `me` or a name that appears in that same prompt;
 3. the scrubber ran without error.
 
@@ -152,10 +153,12 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 **Interpreter:** `/bin/bash` 3.2 with sed, awk and grep, the only set guaranteed on the judges' machine (#4). Node exists here only because Claude Code came from npm. python3 can be an install-prompt stub, and jq is missing on many Linux machines (#4). JSON input is read with a small awk string extractor that handles escaped quotes, since commands arrive with them (#11). It is used even where jq exists, so every machine takes the same path. No `set -e`; blocking paths trap errors to `exit 0`.
 
-**Scrubber:**
-- **Key patterns:** `./check`'s key patterns.
-- **`.env` values:** any value of 8 or more characters from the project's `.env` and `.env.*` files.
-- **Where it applies:** every write, including stashes, the log and state. A write goes to a temp file, then `mv`, only after the scrub succeeds.
+**Scrubber and write gate:**
+- **One gate.** `so_put` in `lib/gate.sh` is the only code that writes a file: lessons, the index, the log, the health log and every stash file. It scrubs the text, refuses a file name the scrubber would change, writes a temp file next to the target and `mv`s it in place. A hook killed mid-write removes its temp file. A test fails if any other code writes to the project or the stash.
+- **What it removes:** every value from the project's `.env` and `.env.*` files (8 or more characters whatever the name; 4 to 7 when the name says secret, as a whole word), private key blocks across lines, the usual key and token formats, credentials in URLs, `NAME=value` when the name says secret, and runs of 24 or more characters that look random (upper, lower and digits, high entropy; hex, UUIDs and paths stay).
+- **On a hit** the secret becomes `[redacted]` and the rest is kept, so a lesson about a secret survives without it. The health log names what was found.
+- **`.env` values** are read inside the scrubber's awk and never leave it: no argument, variable, output or log line holds one. An unreadable `.env` fails the scrub, so nothing is written, and the health log says so.
+- **Where it applies:** every write, including stashes, the log and state. Lesson ids are built from the scrubbed rule.
 
 ## Open (not measured, probe before building on it)
 

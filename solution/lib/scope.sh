@@ -77,6 +77,20 @@ so_slug() {
   printf '%s' "$s"
 }
 
+# so_rule_id TEXT: the short part of an always lesson's id: the rule's first 4 words, small words
+# (the, to, in...) left out, 30 characters at most, cut at a word. "lesson" if nothing is left.
+so_rule_id() {
+  local s
+  s=$(so_slug "$1" | tr '-' '\n' |
+    LC_ALL=C grep -vxE 'a|an|the|to|of|in|on|at|for|and|or|with|that|this|it|its|is|are|be|by|as|from' |
+    head -4 | paste -sd- -)
+  while [ ${#s} -gt 30 ]; do
+    case "$s" in *-*) s=${s%-*} ;; *) s=$(printf '%s' "$s" | cut -c1-30) ;; esac
+  done
+  [ -n "$s" ] || s=lesson
+  printf '%s' "$s"
+}
+
 # so_norm_scope TEXT: the scope a <say-once> block gave, in canonical form.
 so_norm_scope() {
   local s kind rest

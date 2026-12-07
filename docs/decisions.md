@@ -13,3 +13,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Rests on.** A PreToolUse deny's reason reaches the model as the tool result (docs/platform-findings.md #10, #12), and the runner's `denial` check reads it from the stream.
 
 **Turn 3, loosened the same day.** It matched one exact command, so a rerun failed when Claude added `--reporter spec` from `package.json`, a flag that changes nothing the rule asks for. It now checks that an `npx mocha` segment has `--require test/support/env`, `--check-leaks` and `test/req.query.js`, in any order, with other flags allowed.
+
+## 2026-12-07: a hit is redacted, not dropped; [redacted] is the marker
+
+**What changed.** The scrubber now catches many more shapes (docs/design.md, Scrubber and write gate) and writes `[redacted]` where it used to write `[removed]`. On a hit the secret is replaced and the rest of the text is kept; `.say-once/health.md` notes the hit by kind and `.env` name.
+
+**Why.** Scenario 7.1 expects the lesson's quote to hold `[redacted]`, and 7.2 expects the `DEMO_TOKEN` lesson to exist. Dropping every text with a hit would lose both lessons, and the quote check too, since the prompt the quote comes from would never be stashed.
+
+**Short `.env` values.** Values of 4 to 7 characters count only when the name says secret (`DB_PASSWORD=hunt3r2`), matched as a whole word. Counting every short value would redact `3000` and `test` wherever they appear, including in `paths: test/**`, which would stop the lesson from loading.

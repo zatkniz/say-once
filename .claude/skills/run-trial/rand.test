@@ -1,0 +1,27 @@
+#!/bin/bash
+# Quick test for rand.sh:   .claude/skills/run-trial/rand.test
+# The secret maker must return, with the right length and characters, even with SIGPIPE ignored,
+# so it can't lean on SIGPIPE. Gives up after 5 seconds instead of hanging.
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/rand.sh"
+fail=0
+check() {
+  if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; printf '    expected: [%s]\n    actual:   [%s]\n' "$2" "$3"; fail=1; fi
+}
+out=$(mktemp "${TMPDIR:-/tmp}/rand-test.XXXXXX") || exit 1
+( trap '' PIPE; for n in 20 36 1 2000; do rand_alnum "$n"; echo; done ) > "$out" &
+pid=$!
+i=0
+while kill -0 "$pid" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+if kill -0 "$pid" 2>/dev/null; then
+  pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null
+  check "returns within 5 s with SIGPIPE ignored" returned hung
+else
+  check "returns within 5 s with SIGPIPE ignored" returned returned
+fi
+check "lengths 20 36 1 2000" "20 36 1 2000" "$(awk '{ printf "%s%d", (NR > 1 ? " " : ""), length($0) }' "$out")"
+check "letters and digits only" "" "$(grep -n '[^A-Za-z0-9]' "$out" | cut -c1-20)"
+a=$(rand_alnum 20); b=$(rand_alnum 20)
+[ "$a" != "$b" ] && check "two values differ" yes yes || check "two values differ" yes no
+rm -f "$out"
+exit $fail

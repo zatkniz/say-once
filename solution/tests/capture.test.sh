@@ -64,8 +64,8 @@ stop "$(blk 'Use tabs.' '' Maria 'Use tabs in the Makefile, always.' always)" >/
 eq "who not in that prompt: nothing written" "" "$(ls "$P/$R" "$P/$L" 2>/dev/null)"
 prompt "maria and I agreed: release notes go in History.md." >/dev/null
 stop "$(blk 'Release notes go in History.md.' '' Maria 'Maria and I agreed: release notes go in History.md' always)" >/dev/null
-yes_ "who named in the prompt, quote case and punctuation free: written" grep -qx 'who: Maria' "$P/$R/always-release-notes-go-in-history-md.md"
-yes_ "always: no paths line" sh -c "! grep -q '^paths:' '$P/$R/always-release-notes-go-in-history-md.md'"
+yes_ "who named in the prompt, quote case and punctuation free: written" grep -qx 'who: Maria' "$P/$R/always-release-notes-go-history.md"
+yes_ "always: no paths line" sh -c "! grep -q '^paths:' '$P/$R/always-release-notes-go-history.md'"
 stop "$(blk 'Release notes go in History.md.' '' me 'release notes go in History.md' always)" true >/dev/null
 eq "stop_hook_active: no second lesson" 1 "$(ls "$P/$R" | wc -l | tr -d ' ')"
 
@@ -96,7 +96,7 @@ prompt "Keep the README short." >/dev/null
 touch_ Read README.md >/dev/null
 touch_ Read lib/view.js >/dev/null
 stop "$(blk 'Keep the README short.' '' me 'Keep the README short.' unsaid)" >/dev/null
-yes_ "infer: files with no common folder means always" [ -f "$P/$R/always-keep-the-readme-short.md" ]
+yes_ "infer: files with no common folder means always" [ -f "$P/$R/always-keep-readme-short.md" ]
 
 # ---- secrets never reach a file
 P=$(new_project); S=sess-6
