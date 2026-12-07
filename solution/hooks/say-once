@@ -48,7 +48,7 @@ Scope is what the rule is about, so it reaches you only there:
 - `always` only when they say it holds everywhere in the project.
 - Otherwise `unsaid`: say-once picks the scope from the files you touched this turn.
 When the rule holds only until something happens (until, while, for now), put that in `ends:` if it is one of those checks, like "until app-refactor is merged into master" as `merged app-refactor into master`; otherwise `never`.
-Don't write the block for a one-off instruction about the task at hand.
+Don't write the block for a one-off instruction about the task at hand. A request to run something is not a rule, even when it names a command: say-once learns on its own from a command that fails.
 EOF
   [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
   notes=$(so_endnotes)

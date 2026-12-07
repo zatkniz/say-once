@@ -73,11 +73,17 @@ EOF
 # so_fail_stash: PostToolUseFailure on Bash. Only a real exit: a hook's deny or an interrupt is not
 # a failure of the call.
 so_fail_stash() {
-  local cmd err seg tool head key rec
+  local cmd err
   [ "$(printf '%s' "$input" | so_json_get is_interrupt)" = true ] && return 0
   err=$(printf '%s' "$input" | so_json_get error) || return 0
   case "$err" in "Exit code "[0-9]*) ;; *) return 0 ;; esac
   cmd=$(printf '%s' "$input" | so_json_get command) || return 0
+  so_fail_record "$cmd" "$err"
+}
+
+# so_fail_record COMMAND ERROR: stashes a failure. ERROR starts with an exit line, then the output.
+so_fail_record() {
+  local cmd=$1 err=$2 seg tool head key rec
   seg=$(so_fail_seg "$cmd"); [ -n "$seg" ] || return 0
   tool=${seg%% *}; head=$(so_head "$seg")
   key=$(printf '%s\n' "$err" | so_fail_key)
@@ -90,9 +96,20 @@ so_fail_stash() {
 # so_fail_pair: PostToolUse on Bash. A success pairs with the last stashed failure of its tool when
 # its head differs; the same head means the same call again, so that failure is dropped.
 so_fail_pair() {
-  local cmd seg tool head rec ftool fhead fseg fkey rest
-  [ -s "$STASH/failures" ] || return 0
+  local cmd seg tool head rec ftool fhead fseg fkey rest out
   cmd=$(printf '%s' "$input" | so_json_get command) || return 0
+  # A pipe gives the exit of its last command (tail, grep), so a failure upstream exits 0 and only
+  # shows in the output. Read the output for failures only when there is a pipe: without one, the
+  # exit code is the call's own, and text like "command not found" is just what it printed.
+  case "$cmd" in *"|"*)
+    out=$(printf '%s' "$input" | so_json_get stdout; echo; printf '%s' "$input" | so_json_get stderr)
+    if printf '%s\n' "$out" | so_fail_marked; then
+      so_fail_record "$cmd" "Exit code 0 (a pipe hid the failure)
+$out"
+      return 0
+    fi ;;
+  esac
+  [ -s "$STASH/failures" ] || return 0
   seg=$(so_fail_seg "$cmd"); [ -n "$seg" ] || return 0
   tool=${seg%% *}; head=$(so_head "$seg")
   rec=$(LC_ALL=C awk -F '\037' -v t="$tool" '$1 == t { r = $0 } END { print r }' "$STASH/failures")
@@ -184,4 +201,25 @@ so_fail_explained() {
   set -- ${1#command }
   [ "$1" = "$tool" ] || return 1
   printf '%s\n%s\n' "$seg" "$key"
+}
+
+# so_fail_marked < OUTPUT: true when the output says a command failed: an npm error, a missing script,
+# a command not found, an unknown command.
+so_fail_marked() {
+  LC_ALL=C grep -qE '^npm (error|ERR!) |[Mm]issing script|command not found|^error Command ".*" not found|ERR_PNPM_|[Uu]nknown command'
+}
+
+# so_fail_request SCOPE NORM_QUOTE: true when a <say-once> block only repeats the request that ran a
+# command that failed: its scope is the failed call, and the quote has no word of a rule or a
+# correction. A request is not a rule; the failure lesson is the lesson.
+so_fail_request() {
+  local head="" f
+  case "$1" in "command "?*) head=${1#command } ;; *) return 1 ;; esac
+  f="$P/$SO_LESSONS/command-$(so_slug "$head").md"
+  if ! { [ -f "$f" ] && [ "$(so_fm "$f" source)" = failure ]; } &&
+     ! { [ -s "$STASH/lastfail" ] && LC_ALL=C awk -F '\037' -v h="$head" '$2 == h { f = 1 } END { exit !f }' "$STASH/lastfail"; }; then
+    return 1
+  fi
+  printf ' %s ' "$2" | LC_ALL=C grep -qE ' (don t|dont|do not|never|always|instead|must|should|shouldn t|only|not|no|until|agreed|rather|prefer|avoid|stop|wrong|doesn t|isn t|actually|really|works|work|use|from now on) ' && return 1
+  return 0
 }

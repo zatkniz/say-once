@@ -220,3 +220,49 @@ yes_ "again: says not to retry it" has "$out" 'fails the same way'
 yes_ "again: still denied when retried" denies "$(pre_bash 'npm run test:unit')"
 printf '{\n  "scripts": {\n    "test": "mocha",\n    "test:unit": "mocha test/unit"\n  }\n}\n' > "$P/package.json"
 out=$(pre_bash "npm run test:unit"); no_ "again: once the script exists, the lesson has ended" denies "$out"; yes_ "again: and the model hears it ended" has "$out" "ended"
+
+# ---- 4.2 runner, 7 Dec: a pipe gives tail's exit, so the failure only shows in the output
+okout() { hook PostToolUse "{\"session_id\":\"$S\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":$(json_q "$1"),\"description\":\"x\"},\"tool_response\":{\"stdout\":$(json_q "$2"),\"stderr\":\"\",\"interrupted\":false}}"; }
+MISS_OUT=$(printf '%s\n' "$MISS_ERR" | sed 1d)
+P=$(new_project); S=m1; start >/dev/null; prompt "Run the unit tests with npm run test:unit." >/dev/null
+okout 'npm run test:unit 2>&1 | tail -60' "$MISS_OUT" >/dev/null
+eq "pipe: nothing yet" 0 "$(nlessons)"
+ok 'npm test 2>&1 | tail -60' >/dev/null
+F="$P/$L/command-npm-run-test-unit.md"
+yes_ "pipe: a failure seen in the output pairs" [ -f "$F" ]
+yes_ "pipe: failed call" grep -qx 'failed: npm run test:unit' "$F"
+yes_ "pipe: its error line" grep -qx 'error: Missing script: "test:unit"' "$F"
+P=$(new_project); S=m2; start >/dev/null; prompt "Build it." >/dev/null
+okout 'make build 2>&1 | tail -5' 'bash: make: command not found' >/dev/null
+ok 'npm run build' >/dev/null
+eq "pipe: command not found is a failure, but another tool doesn't pair" 0 "$(nlessons)"
+okout 'makes 2>&1 | tail -5' 'bash: makes: command not found' >/dev/null
+ok 'makes --target all' >/dev/null
+eq "pipe: same head working is not a lesson" 0 "$(nlessons)"
+P=$(new_project); S=m3; start >/dev/null; prompt "Find it." >/dev/null
+okout 'grep -rn "command not found" docs' 'docs/x.md:3: bash: foo: command not found' >/dev/null
+ok 'grep -rn foo lib' >/dev/null
+eq "pipe: without a pipe, output is not read for failures" 0 "$(nlessons)"
+okout 'npm test 2>&1 | tail -20' '  41 passing
+  1 failing
+  AssertionError: expected 1 to equal 2' >/dev/null
+ok 'npm run lint' >/dev/null
+eq "pipe: code noise seen in the output is still noise" 0 "$(nlessons)"
+
+# ---- hand trial, 7 Dec: the request that ran the failed command was saved as a chat rule
+P=$(new_project); S=n1; start >/dev/null
+Q="Run the unit tests with npm run test:unit."
+prompt "$Q" >/dev/null
+fail "npm run test:unit" "$MISS_ERR" >/dev/null
+ok "npm test" >/dev/null
+stop "$(printf 'Done.\n\n<say-once>\nrule: Run the unit tests with npm run test:unit.\nreason: \nwho: me\nquote: %s\nscope: command npm run test:unit\nends: never\nlevel: note\n</say-once>' "$Q")" >/dev/null
+F="$P/$L/command-npm-run-test-unit.md"
+yes_ "request: the failure lesson stays" grep -qx 'source: failure' "$F"
+yes_ "request: still says what works" grep -q '^worked: npm test' "$F"
+yes_ "request: the skip is logged" grep -q 'a request, not a rule' "$P/.say-once/log.md"
+P=$(new_project); S=n2; start >/dev/null
+prompt "$Q" >/dev/null
+fail "npm run test:unit" "$MISS_ERR" >/dev/null
+stop "$(printf 'It failed.\n\n<say-once>\nrule: Run the unit tests with npm run test:unit.\nreason: \nwho: me\nquote: %s\nscope: command npm run test:unit\nends: never\nlevel: note\n</say-once>' "$Q")" >/dev/null
+eq "request: not saved as a rule when the call failed this turn, even with no fix yet" 0 "$(nlessons)"
+yes_ "briefing: a request is not a rule" has "$(S=n3; start)" 'request to run something is not a rule'
