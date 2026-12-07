@@ -177,3 +177,19 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** On the 7 Dec rerun 5.2 failed 3 of 3 on this check alone, while every try's lesson was right: one lesson, the correction as its quote, the rule saying to run a single file without `--check-leaks`, and the `req.path` run without it. The old check couldn't tell "use --check-leaks" from "without --check-leaks". What the scenario asks is that the lesson no longer tells Claude to run mocha with the flag on a single file; naming the flag to rule it out is the clearest way to say so.
 
 **Rests on.** The person's call after reading the rerun. A rule that says "use --check-leaks only for ..." still fails the check, which is the strict side.
+
+## 2026-12-07: "I and X" is me and X; only "we" and X is X; an unsaid scope can come from a named folder
+
+**What changed.** The who rule from the 1.1 fix is narrowed. A quote with "X and I", "I and X", "me and X" or "with X", and no other person named, gives `who: me and X`, whatever the model wrote, unless it named someone else. Only "we" with exactly one person named gives that person. A capital word before a number (Express 5) is not a person. `me and X` is now checked by its name part against the prompt. An unsaid scope with no file touched becomes the one top-level folder the quote or rule names as a place ("new examples", "in test", "examples/"), instead of `always`.
+
+**Why.** On the 7 Dec full run 1.2 failed 3 of 3 (trials 1.2/20261207T204652): for "Maria and I agreed: ..." the model wrote `who: Maria`, and the earlier rule only corrected `who: me`. The person set the rule: I or me plus a name is me and that name; only we plus one name is that name. In try 1 the scope was `unsaid` with no file touched, so it fell to `always`, though "new examples" names the examples folder. A test in capture.test.sh that expected `who: Maria` for "Maria and I agreed" now expects `me and Maria`.
+
+**Rests on.** Name detection is a capital-word heuristic with a stop list; when it finds more than one person, or none, the model's answer stands. A bare folder word ("the test file") is not a place, so it doesn't set a scope.
+
+## 2026-12-07: the trial runner's phrase picker splits at punctuation and ignores the plugin's tests
+
+**What changed.** `pick_phrase` in the run-trial skill now cuts the lesson body at punctuation and backticks and takes 4 to 6 word runs inside each piece, words may hold an apostrophe (don't), and the plugin text it rules out no longer includes `solution/tests/`.
+
+**Why.** 3.2 try 1 on 7 Dec (trials 3.2/20261207T205212) stopped with no phrase found. The lesson was "Run single test files with `npx mocha ...`; don't run the whole suite with `npm test`." Every run of plain words was either cut by punctuation (`don't`, backticks) or also in the plugin's tests (step 13's supersede tests quote "Run single test files with npx mocha"). The tests never reach a session, so they can't leak a phrase. A phrase is still verbatim in the lesson, so the later "seen" check finds it as written.
+
+**Rests on.** `.claude/skills/run-trial/pick-phrase.test.sh` with the try-1 lesson body.
