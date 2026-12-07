@@ -137,3 +137,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person asked for a threshold and the reason. 20 sessions is a few days of normal work across restarts, and a release or migration rule acts only every few weeks; a session count alone also falls to an afternoon of trial runs, and a day count alone to a project left alone for a month. An `always` lesson has no signal a hook can read, so counting it would only ever say "unused".
 
 **Rests on.** InstructionsLoaded and the PreToolUse paths being where a lesson reaches the model (#5, #12).
+
+## 2026-12-07: the instruction files are audited; an edit is made only when the person accepts it
+
+**What changed.** At session start say-once proposes edits to every `CLAUDE.md` and `.claude/rules` file: repeated lines, rule lines that may contradict, dead scripts and paths, a subfolder rule about files outside it, a long file, and one pointer line in `CLAUDE.md` once lessons exist. The person accepts by number in chat or with `/say-once:tidy`; until then the files stay byte-identical. 5.1's dead-command and contradiction checks are now built.
+
+**Why.** The person's second part of the last job. It refines the earlier rule that say-once never rewrites those files: it still never does on its own. The pointer line is a proposal too, not written on install, because 5.1 checks `CLAUDE.md` is unchanged after both sessions.
+
+**Rests on.** Skill `!` commands with `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` (Claude Code skills docs, checked 7 Dec; not probed here). Contradiction is a word-overlap heuristic: it finds candidates and the person decides, so a wrong pair costs one rejected proposal.

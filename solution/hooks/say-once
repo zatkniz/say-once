@@ -3,7 +3,7 @@
 # Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
-  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" && . "$SO_ROOT/lib/failure.sh" && . "$SO_ROOT/lib/retire.sh" || exit 0
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/recall.sh" && . "$SO_ROOT/lib/failure.sh" && . "$SO_ROOT/lib/retire.sh" && . "$SO_ROOT/lib/audit.sh" || exit 0
 # Every file write goes through so_put (lib/gate.sh). Killed mid-write (a hook timeout), the temp
 # file goes too: no partial file is left.
 trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
@@ -53,7 +53,10 @@ EOF
   [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
   notes=$(so_endnotes)
   [ -n "$notes" ] && printf '\nLessons that ended since last time; their files stay for the record:\n%s\n' "$notes"
-  [ -n "$retire" ] && printf '\nsay-once proposes retiring lessons that have done nothing for a long time. Tell the person in a few lines, with the history, and that they accept with "/say-once:tidy apply <n>" or keep it with "/say-once:tidy reject <n>"; nothing is removed until they do:\n%s\n' "$retire"
+  if [ -n "$audit$retire" ]; then
+    printf '\nsay-once checked this project'"'"'s instruction files and lessons and proposes these edits. It changes nothing until the person accepts:\n%s\n' "$(printf '%s\n%s' "$audit" "$retire" | grep .)"
+    printf 'Tell the person about them early, briefly, grouped, with the numbers: lines that repeat, lines that may contradict each other (both stay until they choose), commands or paths that no longer exist, rules in a folder they don'"'"'t belong to, a long file, lessons unused for a long time with their history. They answer by number, in chat or with /say-once:tidy. When they accept or reject one in chat, end your reply with <say-once-tidy>apply N</say-once-tidy> or <say-once-tidy>reject N</say-once-tidy> and edit nothing yourself: say-once makes the edit. These are named once; don'"'"'t bring them up again unasked.\n'
+  fi
   [ -n "$stale" ] && printf '\nsay-once found stale lessons: a path or script they name is gone.\n%s\n' "$stale"
   return 0
 }
@@ -66,6 +69,7 @@ case "$event" in
     stale=$(so_stale_all)
     so_session_seen "$(printf '%s' "$input" | so_json_get source)"
     retire=$(so_retire_check)
+    audit=$(so_audit)
     briefing
     ;;
   UserPromptSubmit)
@@ -102,6 +106,14 @@ case "$event" in
     ;;
   Stop)
     msg=$(printf '%s' "$input" | so_json_get last_assistant_message) || exit 0
+    case "$msg" in *"<say-once-tidy>"*)
+      [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
+      done_=$(so_tidy_chat "$msg")
+      case "$msg" in *"<say-once>"*) ;; *)
+        [ -n "$done_" ] && printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$done_
+Tell the person in one line what say-once did. Write no <say-once-tidy> block now.")"
+        exit 0 ;; esac ;;
+    esac
     case "$msg" in *"<say-once>"*) ;; *) exit 0 ;; esac
     # the follow-up turn this hook asked for: only answers (blocks with replaces:), and never a new ask
     if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ]; then so_capture "$msg" active >/dev/null; exit 0; fi

@@ -1,0 +1,18 @@
+#!/bin/bash
+# say-once-tidy PROJECT list | apply N... | reject N...   The /say-once:tidy shortcut.
+SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+. "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/audit.sh" || exit 1
+trap '[ -n "$SO_TMP" ] && rm -f "$SO_TMP"' EXIT
+P=${1:-${CLAUDE_PROJECT_DIR:-$PWD}}; P=${P%/}; [ $# -gt 0 ] && shift
+[ -d "$P" ] || { echo "say-once: no project folder."; exit 1; }
+STASH="${TMPDIR:-/tmp}"; STASH="${STASH%/}/say-once-tidy-$$"
+act=$(printf '%s' "${1:-list}" | tr 'A-Z' 'a-z'); [ $# -gt 0 ] && shift
+case "$act" in
+  apply|accept|yes) act=apply ;;
+  reject|no|keep) act=reject ;;
+  *) so_tidy_list; exit 0 ;;
+esac
+[ $# -gt 0 ] || { echo "say-once: which number?"; so_tidy_list; exit 1; }
+for n in $(printf '%s ' "$@" | tr -c '0-9' ' '); do so_tidy_do "$act" "$n"; done
+exit 0

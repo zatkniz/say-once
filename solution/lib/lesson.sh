@@ -143,14 +143,17 @@ so_supersede() {
   [ "$f" = "$P/$SO_RULES/$2.md" ] || [ "$f" = "$P/$SO_LESSONS/$2.md" ] || rm -f "$f"
   printf '%s' "${dest#"$P/.say-once/"}"
 }
-# so_propose FILE LINE KIND OLD NEW: an edit of an instruction file the person can accept, in
-# .say-once/proposals.tsv: n, file, line, kind, old text, new text, status, date. Not added twice.
+# so_propose FILE LINE KIND OLD NEW [NOTE]: an edit the person can accept, one row in
+# .say-once/proposals.tsv: n, file, line, kind, old text, new text, status, date, note. The same file,
+# kind and old text is never proposed twice, whatever the person answered: returns 3 then.
 so_propose() {
-  local f="$P/.say-once/proposals.tsv" n
-  [ -f "$f" ] && LC_ALL=C awk -F '\t' -v a="$1" -v b="$2" -v c="$3" '$2 == a && $3 == b && $4 == c { x = 1 } END { exit !x }' "$f" && return 0
+  local f="$P/.say-once/proposals.tsv" n old
+  old=$(printf '%s' "$4" | tr '\t\n' '  ')
+  [ -f "$f" ] && LC_ALL=C awk -F '\t' -v a="$1" -v c="$3" -v o="$old" '$2 == a && $4 == c && $5 == o { x = 1 } END { exit !x }' "$f" && return 3
   n=$(( $( [ -f "$f" ] && LC_ALL=C awk -F '\t' '$1 + 0 > m { m = $1 + 0 } END { print m + 0 }' "$f" || echo 0) + 1 ))
-  printf '%s\t%s\t%s\t%s\t%s\t%s\tnew\t%s\n' "$n" "$1" "$2" "$3" "$(printf '%s' "$4" | tr '\t\n' '  ')" "$(printf '%s' "$5" | tr '\t\n' '  ')" "$(date +%Y-%m-%d)" |
-    so_put proposals "$f" append
+  printf '%s\t%s\t%s\t%s\t%s\t%s\tnew\t%s\t%s\n' "$n" "$1" "$2" "$3" "$old" "$(printf '%s' "$5" | tr '\t\n' '  ')" "$(date +%Y-%m-%d)" "$(printf '%s' "${6:-}" | tr '\t\n' '  ')" |
+    so_put proposals "$f" append || return 1
+  printf '%s' "$n" > /dev/null
 }
 
 # so_capture MESSAGE [active]: writes a lesson for each valid block, and prints what the person should hear,

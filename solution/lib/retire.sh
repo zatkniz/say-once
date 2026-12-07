@@ -56,7 +56,7 @@ so_retire_check() {
     if [ "$uses" -eq 0 ]; then hist="never used since $when"
     else hist="used $uses times, last on $ldate"; fi
     hist="$hist, $((total - n)) sessions and $days days ago; from $(so_fm "$f" source) on $when; breaches: $(so_breaches "$id")"
-    so_propose "$rel" "" retire "$(so_rule_line "$f")" "$hist" || continue
+    so_propose "$rel" "" retire "$(so_rule_line "$f")" "" "$hist" || continue
     so_log "- $(date +%Y-%m-%d) propose retire $id: $hist"
     printf -- '- #%s retire `%s`: "%s" (%s)\n' "$(LC_ALL=C awk -F '\t' 'END { print $1 }' "$pf")" "$id" "$(so_rule_line "$f")" "$hist"
   done

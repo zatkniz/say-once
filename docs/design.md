@@ -21,7 +21,10 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
 | `.say-once/stale.tsv`, `refs.tsv` | Stale flags (id, ref, suggestion, date); script commands as first named | Kept out of lesson files for the same reason as `state.tsv`. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
-| `CLAUDE.md` | Untouched: say-once never writes to it | See Adoption. |
+| `CLAUDE.md` | Written only by an edit the person accepted | See Adoption and Instruction file audit. |
+| `.say-once/proposals.tsv` | Proposed edits and retirements, with their answer | So a finding is raised once. Never loaded into context. |
+| `.say-once/superseded/`, `retired/` | Replaced and retired lessons, for the record | Outside both lesson folders, so nothing loads them. |
+| `.say-once/uses.tsv`, `sessions.tsv` | Every recall, reminder and block; every session | For retirement. Never loaded into context. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
 
 
@@ -135,7 +138,21 @@ A vague or conditional line stays in its file, untouched and untaken: "Never edi
 
 **Changes:** a moved line keeps its lesson and count and gets its new line number. A line that is gone ends its lesson (`status: ended`, logged); the lesson and its count stay.
 
-**Not done here:** duplicate and contradiction cleanup, dead-command flags. They needed the rules moved out of `CLAUDE.md`, which the person ruled out.
+**Not done here:** duplicates, contradictions and dead commands in those files. The audit below proposes edits for them; adoption only takes rules in.
+
+## Instruction file audit
+
+At every SessionStart say-once reads the same files as adoption (`lib/audit.sh`) and proposes edits in `.say-once/proposals.tsv` (n, file, line, kind, old, new, status, date, note). It never edits a file on its own. A finding is proposed once (same file, kind and old text), whatever the answer, and named once in the briefing; with nothing new the briefing says nothing.
+- **duplicate:** a line of 4 or more words that, normalised, repeats an earlier line in any of the files. Proposed: remove the later one.
+- **contradict:** two rule lines (they start with always, never, don't, only, must, run, use, prefer, avoid, keep...) that share two or more content words and point opposite ways (one says only, never, don't, not, avoid, too slow; the other doesn't). Both stay; the person gets one proposal per line and picks which to remove. Whether they really contradict is the person's call.
+- **dead:** `npm run x`, `pnpm run x`, `yarn run x`, `npm test`, `npm start` where `package.json` has no such script. When one script has the same name without `-:_.`, the edit fixes the name; otherwise it removes the line.
+- **deadpath:** a path in backticks (with a `/` or an extension) that exists neither next to the file nor from the project root.
+- **misplaced:** a line in a subfolder's `CLAUDE.md` that names a path outside that folder. Proposed: move it to `CLAUDE.md`.
+- **long:** a file over 200 lines or 25 rule lines. A note, no edit.
+- **pointer:** once say-once holds a lesson and `CLAUDE.md` doesn't mention `.say-once/`, one line saying where the memory lives. Nothing is copied in.
+- **replace:** a correction of an instruction-file line (Capture, `replaces: <file> line N`): the line with the new rule.
+
+**Accepting.** In chat, the model ends its reply with `<say-once-tidy>apply N</say-once-tidy>` (or `reject N`); Stop does it only when the person's last message names N, or only one proposal is open and it says yes or no, and tells the model what changed. `/say-once:tidy [list | apply N | reject N]` is the same as a shortcut (`skills/tidy`, `hooks/say-once-tidy`). The edit finds the line where it was or, if other edits moved it, by its text when that is unique; otherwise nothing is edited and the proposal is `stale`. An edit that the scrubber would change (the file holds something that looks like a secret) is refused, so a person's file is never rewritten other than as they asked.
 
 ## Enforcement
 
@@ -172,7 +189,7 @@ A vague or conditional line stays in its file, untouched and untaken: "Never edi
 
 | Event | Does |
 |---|---|
-| SessionStart | Sweeps old stashes, takes in clear rules from the instruction files, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
+| SessionStart | Sweeps old stashes, takes in clear rules from the instruction files, checks expiry and staleness, counts the session, proposes retirements and instruction-file edits, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
 | UserPromptSubmit | Stashes the scrubbed prompt, clears the turn's file list and failures. Reminds to record an explanation of the last failure. Pattern net, one-turn reminder (#12). |
 | PreToolUse `Bash` | Matches command lessons per segment and denies with the lesson: once, or every time for `block`. |
 | PreToolUse `Write\|Edit` | Denies the first write in a folder once with its lesson, unless it already loaded natively. |
@@ -180,7 +197,7 @@ A vague or conditional line stays in its file, untouched and untaken: "Never edi
 | PostToolUseFailure `Bash` | Stashes a real failure and its key error line, unless it is code noise; keeps the last one for the next turn. |
 | PostToolUse `Bash` | Pairs a success of the same tool and a different head with the last stashed failure and writes a failure lesson. |
 | InstructionsLoaded | Marks a native lesson as delivered this session. Counts uses in `state.tsv`. |
-| Stop | Verifies the block, scrubs it, infers an unsaid scope, writes or replaces the lesson, updates index and log, asks the model to tell the person an inferred scope. |
+| Stop | Applies or rejects a proposal the person answered (`<say-once-tidy>`). Verifies the block, scrubs it, infers an unsaid scope, writes or replaces the lesson, updates index and log, asks the model to tell the person an inferred scope. |
 | SessionEnd | Deletes the session stash. |
 
 **Interpreter:** `/bin/bash` 3.2 with sed, awk and grep, the only set guaranteed on the judges' machine (#4). Node exists here only because Claude Code came from npm. python3 can be an install-prompt stub, and jq is missing on many Linux machines (#4). JSON input is read with a small awk string extractor that handles escaped quotes, since commands arrive with them (#11). It is used even where jq exists, so every machine takes the same path. No `set -e`; blocking paths trap errors to `exit 0`.
