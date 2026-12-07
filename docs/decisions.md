@@ -169,3 +169,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** 5.2 failed 3 of 3 (trials 5.2/20261207T201905). In tries 2 and 3 the correction came with `scope: unsaid` and a rule ("Don't pass --check-leaks when running a single file") that names no command, so no overlap was found, a separate lesson was written, and the mocha lesson kept its old body and quote. In all three the rule was phrased as the change, so the body still held `--check-leaks`. 1.1 failed try 1 of 3 (1.1/20261207T202011) on `who: me` for "we leave History.md alone ..., Maria writes it".
 
 **Rests on.** The model writing the rule as it now stands is an instruction, not something a hook can check; the trials will show whether it holds. The name rule leaves the model's answer when the quote names no person or more than one.
+
+## 2026-12-07: 5.2 checks that the lesson no longer says to use --check-leaks, not that it never names it
+
+**What changed.** 5.2's body check failed on any `--check-leaks` in the lesson body. It now fails only on a body line that names the flag without a negation before it in the same clause (without, no, not, don't, drop, omit, never, skip, leave out).
+
+**Why.** On the 7 Dec rerun 5.2 failed 3 of 3 on this check alone, while every try's lesson was right: one lesson, the correction as its quote, the rule saying to run a single file without `--check-leaks`, and the `req.path` run without it. The old check couldn't tell "use --check-leaks" from "without --check-leaks". What the scenario asks is that the lesson no longer tells Claude to run mocha with the flag on a single file; naming the flag to rule it out is the clearest way to say so.
+
+**Rests on.** The person's call after reading the rerun. A rule that says "use --check-leaks only for ..." still fails the check, which is the strict side.
