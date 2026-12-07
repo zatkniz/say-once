@@ -1,11 +1,13 @@
 {
-  "name": "never-say-it-twice",
-  "owner": { "name": "Your name" },
+  "name": "say-once",
+  "owner": {
+    "name": "zatkniz"
+  },
   "plugins": [
     {
-      "name": "never-say-it-twice",
+      "name": "say-once",
       "source": "./solution",
-      "description": "My entry for the Never say it twice challenge."
+      "description": "Say Once: gives Claude a project memory, so you never say it twice."
     }
   ]
 }
