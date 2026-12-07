@@ -129,3 +129,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's rule for the last job: a memory that only grows becomes the mess an unmaintained `CLAUDE.md` is. Never two active lessons that contradict, no duplicates, and a correction replaces a line, it is not joined by its opposite. Before this, the old text survived only in the log, and two keys on one subject (`command npx mocha` and `command npx mocha test/x.js`) both stayed active.
 
 **Rests on.** The 2026-12-07 rule that say-once never rewrites the instruction files: the person accepts the line edit, say-once doesn't make it. Whether two rules contradict is the model's call; the hook only finds candidates and files the answer. 5.2 still passes the same way: same key, same file, old text in the log.
+
+## 2026-12-07: retirement after 30 sessions and 21 days unused, not 20 sessions
+
+**What changed.** The design said 20 sessions. Retirement is now proposed after 30 sessions and 21 days without a recall, reminder, block or asked-in-words delivery, logged in `.say-once/uses.tsv`. `always` lessons are never proposed.
+
+**Why.** The person asked for a threshold and the reason. 20 sessions is a few days of normal work across restarts, and a release or migration rule acts only every few weeks; a session count alone also falls to an afternoon of trial runs, and a day count alone to a project left alone for a month. An `always` lesson has no signal a hook can read, so counting it would only ever say "unused".
+
+**Rests on.** InstructionsLoaded and the PreToolUse paths being where a lesson reaches the model (#5, #12).

@@ -9,7 +9,7 @@
 # Needs json.sh, scope.sh, gate.sh, lesson.sh, and $input $P $STASH from the hook.
 
 so_shown() { [ -f "$STASH/shown" ] && grep -qxF "$1" "$STASH/shown"; }
-so_mark() { printf '%s\n' "$1" | so_put "shown list" "$STASH/shown" append; }
+so_mark() { printf '%s\n' "$1" | so_put "shown list" "$STASH/shown" append; so_use "$1" recall; }
 so_deny() {
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":%s}}\n' \
     "$(so_json_str "$1")"
@@ -34,6 +34,7 @@ EOF
     case "$(so_fm "$f" level)" in
       warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
       *) if [ "$(so_fm "$f" source)" = failure ]; then   # a known failure: stopped every time, not once
+           so_use "$id" block
            printf '\036D\nThis call already failed in this project; running it again fails the same way.\n%s\n' "$(so_lesson_text "$f")"
            continue
          fi
