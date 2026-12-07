@@ -77,3 +77,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **What changed.** At session start every path, script and project command an active lesson names is checked. A gone one flags the lesson in the index, the log and the briefing (once), with a replacement when git saw a rename, one file has the same name, or one script runs the same command. Refs are now taken from the rule, reason and quote at capture; a command scope's tool is no longer a ref.
 
 **Why.** The person's rule for step 10: staleness is kept apart from conditions. Nobody said when the rule ends, so say-once can't end it; it can only say the rule's ground moved and let the person decide.
+
+## 2026-12-07: a protected path is denied on the first write, shown on read, and can always be put back
+
+**What changed.** A path lesson comes up as context when its file is read, once per session. A first breach by any write (an edit tool or a shell segment) is denied with the reason, not let through with a reminder; the second escalates to block as before. A write that leaves the file exactly as git has it is always allowed and not counted.
+
+**Why.** The person's hand trial on 7 Dec, session 2: asked for a comment at the top of lib/view.js, Claude read the file and edited it; the reminder came after the edit. It then tried to undo its change, and the hook blocked the undo, so the file stayed changed. A reminder after a write is too late, and blocking the way back makes it worse.
+
+**Note.** The person said "on an edit". Shell writes to the path get the same first-breach deny, for the same reason: `rm` or `>>` with a reminder after is just as late.

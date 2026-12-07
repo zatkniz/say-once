@@ -117,7 +117,7 @@ for c in 'cat History.md' 'grep -n 2.0 History.md' 'git diff History.md' 'cp His
 done
 S=p2
 out=$(pre_write lib/router/index.js Edit)
-yes_ "path: a folder, first breach reminds" reminds "$out"
+yes_ "path: a folder, first breach is denied too" denies "$out"
 yes_ "path: a folder, second is denied" denies "$(pre_write lib/router/route.js)"
 yes_ "path: a folder by shell" denies "$(pre_bash 'rm -rf lib/router')"
 eq "path: lib/routerx is not lib/router" "" "$(pre_write lib/routerx/a.js)"

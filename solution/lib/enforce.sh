@@ -49,14 +49,21 @@ so_source() {
   esac
 }
 
-# so_enforce FILE WHAT: a matched breach of the lesson. WHAT is "command `x`" or "path x".
-# Prints "D<text>" to deny or "R<text>" to remind; counts the breach either way.
+# so_enforce FILE WHAT [deny]: a matched breach of the lesson. WHAT is "command `x`" or "path x".
+# Prints "D<text>" to deny or "R<text>" to remind; counts the breach either way. With deny, a first
+# breach of a warn rule is denied too, without escalating: a reminder after a write is too late.
 so_enforce() {
-  local f=$1 what=$2 id level n body src
+  local f=$1 what=$2 first=${3:-} id level n body src
   id=$(basename "$f" .md); level=$(so_fm "$f" level)
   n=$(( $(so_breaches "$id") + 1 ))
   body=$(so_lesson_text "$f"); src=$(so_source "$f")
   so_state_set "$id" "$n"
+  if [ "$level" = warn ] && [ "$n" -eq 1 ] && [ "$first" = deny ]; then
+    so_fm_set "$f" breaches "$n"
+    printf 'D\nThis would change a file this project protects (%s). Leave it as it is; putting it back exactly as git has it is always allowed.\nRule: %s\nSource: %s\n' \
+      "$what" "$body" "$src"
+    return 0
+  fi
   if [ "$level" = warn ] && [ "$n" -eq 1 ]; then
     so_fm_set "$f" breaches "$n"
     printf 'R\nsay-once: that broke a rule of this project (%s). It ran this once, as a reminder; the next time it will be denied.\nRule: %s\nSource: %s\n' \
