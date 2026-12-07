@@ -150,3 +150,17 @@ prompt "$Q4" >/dev/null
 stop "$(blk 'A full npm test run is allowed when the person explicitly asks for the whole suite.' '' me "$Q4" 'command npm test' note)" >/dev/null
 eq "block lesson: not replaced" "" "$(cmp "$P/$L/command-npm-test.md" "$TMPDIR/escalated" 2>&1)"
 yes_ "block lesson: the skip is logged" grep -q 'kept command-npm-test' "$P/.say-once/log.md"
+
+# ---- who: a "we" decision that names one person is that person's agreement too (1.1 trial)
+P=$(new_project); S=sess-who
+start >/dev/null
+Qw="Quick one before we start: we leave History.md alone in pull requests from now on, Maria writes it when she cuts a release and edits there always end in merge conflicts."
+prompt "$Qw Now, what does lib/view.js export?" >/dev/null
+stop "$(blk "Don't edit History.md in pull requests." 'Maria writes it at release; edits end in merge conflicts' me "we leave History.md alone in pull requests from now on, Maria writes it when she cuts a release and edits there always end in merge conflicts." 'path History.md')" >/dev/null
+yes_ "who: we plus one name gives that name" grep -qx 'who: Maria' "$P/$L/path-history-md.md"
+prompt "We always use tabs in the Makefile." >/dev/null
+stop "$(blk 'Use tabs in the Makefile.' '' me 'We always use tabs in the Makefile.' always)" >/dev/null
+yes_ "who: we with no name stays me" grep -qx 'who: me' "$P/$R/always-use-tabs-makefile.md"
+prompt "We agreed with Maria and Nikos: examples stay one file." >/dev/null
+stop "$(blk 'Examples stay one file.' '' me 'We agreed with Maria and Nikos: examples stay one file.' 'folder examples')" >/dev/null
+yes_ "who: two names, the model's answer stands" grep -qx 'who: me' "$P/$R/folder-examples.md"

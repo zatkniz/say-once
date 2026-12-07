@@ -41,6 +41,7 @@ scope: always | folder <path> | command <words> | path <path> | unsaid (see belo
 ends: never | date YYYY-MM-DD | tag <name> | merged <branch> [into <branch>] | exists <path> | gone <path> | script <name> | script-gone <name>
 level: note | warn | block (block only when they say it must never happen)
 </say-once>
+When the person corrects a rule, write the rule as it now stands: the whole instruction as it should be followed, like the command with the arguments it should have, not the change ("drop X", "don't pass X") and not what was removed.
 Scope is what the rule is about, so it reaches you only there:
 - A rule about running a command (don't run X, run X with Y, before X do Y) is `command X`: the command's first word and any fixed arguments, like `command npm test` or `command git push`.
 - A rule about files in a folder the person named is `folder <path>`, like `folder test`.
@@ -136,7 +137,7 @@ Tell the person in one or two lines and ask whether to replace the line. When th
       END {
         if (s) print "say-once saved a lesson without a scope from the person, so it picked one from the files touched this turn: " s ". Tell the person in one short line which scope it got, and that they can name another."
         if (e) print "say-once will check when a lesson stops applying: " e ". Tell the person in one short line, in those words, so they see the condition was understood."
-        if (o) print "say-once did not save these yet, because something already on record may be about the same subject:" o "\nFor each, send its <say-once> block again with one more line: `replaces: <id>` or `replaces: <file> line N` when the new rule replaces that one (a correction, a change of mind), or `replaces: none` when both should hold. Decide from what the person said; ask them only if you cannot tell. If it replaces an instruction-file line, tell the person in one line that say-once proposes the edit and will not change the file until they accept it."
+        if (o) print "say-once did not save these yet, because something already on record may be about the same subject:" o "\nFor each, send its <say-once> block again, with the rule written as it now stands (the whole instruction, not the change), and one more line: `replaces: <id>` or `replaces: <file> line N` when the new rule replaces that one (a correction, a change of mind), or `replaces: none` when both should hold. Decide from what the person said; ask them only if you cannot tell. If it replaces an instruction-file line, tell the person in one line that say-once proposes the edit and will not change the file until they accept it."
         if (w) print "The person tied " w " to a condition, but no condition say-once can check came with it (a date, a tag, a merged branch, a file or a script appearing or going). Tell the person in one short line that it stays until they say otherwise, or ask for a checkable end."
       }')
     case "$notes" in O*|*"

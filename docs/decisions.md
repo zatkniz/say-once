@@ -153,3 +153,19 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's hand trial on Hello: confirming after the list was refused until they typed numbers; a contradiction came as two "remove" proposals, so accepting both left no rule; and after "don't lint with npm run lint, CI only", the lesson said it superseded CLAUDE.md line 4 while line 4 still said the opposite.
 
 **Rests on.** Stop may block again in its own follow-up turn (`stop_hook_active`); it does so only when a correction made an instruction-file proposal, and that follow-up writes no block, so it can't loop.
+
+## 2026-12-07: 5.1 keeps both contradicting lines in CLAUDE.md, not as lessons
+
+**What changed.** 5.1's last session-1 check looked for both contradicting lines in lesson files. It now looks for the pair as one contradiction proposal in `.say-once/proposals.tsv`; that both lines are kept is already checked by `cmp` on `CLAUDE.md`.
+
+**Why.** The check, not the behaviour, was wrong. 5.1 also checks that no lesson comes from `CLAUDE.md` (`expect nothing grep -rl '^source: CLAUDE\.md line'`), and both lines are conditional, so the 2026-12-07 adoption rule keeps them out. The two checks could only both pass with lessons that copy `CLAUDE.md` lines under another source, which is the duplication this job removes. "Both are kept" means neither is dropped before the person chooses: the keep-one rule removes a line only after they name the one to keep, so in session 1 both stay. It failed 3 of 3 on 7 Dec (trials 5.1/20261207T201822) with every other check passing.
+
+**Rests on.** The person's rules for this job: no duplicates, and a contradiction is settled by the person keeping one line.
+
+## 2026-12-07: a correction takes over the lesson it corrects, and is written as the rule now stands
+
+**What changed.** The same-subject check also ties a rule to a lesson by the flags (`--check-leaks`) and paths it names, not only the command. When the person didn't say a scope and the model answers `replaces: <id>`, the new rule takes over that lesson's file and scope. The briefing and the overlap question ask for the corrected rule as it now stands, not the change. A `who: me` on a "we" quote that names exactly one person becomes that person.
+
+**Why.** 5.2 failed 3 of 3 (trials 5.2/20261207T201905). In tries 2 and 3 the correction came with `scope: unsaid` and a rule ("Don't pass --check-leaks when running a single file") that names no command, so no overlap was found, a separate lesson was written, and the mocha lesson kept its old body and quote. In all three the rule was phrased as the change, so the body still held `--check-leaks`. 1.1 failed try 1 of 3 (1.1/20261207T202011) on `who: me` for "we leave History.md alone ..., Maria writes it".
+
+**Rests on.** The model writing the rule as it now stands is an instruction, not something a hook can check; the trials will show whether it holds. The name rule leaves the model's answer when the quote names no person or more than one.

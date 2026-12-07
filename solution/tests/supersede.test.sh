@@ -108,3 +108,24 @@ prompt "yes" >/dev/null
 stop "<say-once-tidy>apply $pn</say-once-tidy>" >/dev/null
 eq "claude.md: with the person's yes the line is replaced" "- Run tests with npm test, without --check-leaks." "$(sed -n 3p "$P/CLAUDE.md")"
 no_ "claude.md: the opposite is gone" grep -q -- '--check-leaks`' "$P/CLAUDE.md"
+
+# ---- 5.2 trial: a correction that names only the flag, with an unsaid scope, still replaces the
+#      lesson it corrects, and keeps that lesson's scope and file
+P=$(new_project); S=s5
+start >/dev/null
+prompt "$Q1" >/dev/null
+stop "$(blk 'Run one test file with npx mocha --require test/support/env --check-leaks <file>.' "$Q1" 'command npx mocha')" >/dev/null
+prompt "$Q2" >/dev/null
+out=$(stop "$(blk "Don't pass --check-leaks when running a single file." "$Q2" unsaid)")
+yes_ "flag only: Stop asks, the flag ties it to the mocha lesson" has "$out" 'command-npx-mocha'
+eq "flag only: nothing else written yet" "$P/$L/command-npx-mocha.md" "$(ls "$P/$R"/*.md "$P/$L"/*.md 2>/dev/null)"
+stop "$(blk 'Run one test file with npx mocha --require test/support/env <file>.' "$Q2" unsaid command-npx-mocha)" true >/dev/null
+eq "flag only: still one lesson file" "$P/$L/command-npx-mocha.md" "$(ls "$P/$R"/*.md "$P/$L"/*.md 2>/dev/null)"
+yes_ "flag only: it keeps its scope" grep -qx 'scope: command npx mocha' "$P/$L/command-npx-mocha.md"
+yes_ "flag only: the correction is its quote" grep -qxF "quote: $Q2" "$P/$L/command-npx-mocha.md"
+no_ "flag only: the body no longer has the flag" sh -c "awk 'n>=2{print} /^---\$/{n++}' '$P/$L/command-npx-mocha.md' | grep -q -- --check-leaks"
+
+# ---- the briefing asks for a corrected rule as it now stands
+b=$(start)
+yes_ "briefing: a correction is written as the rule now stands" has "$b" 'as it now stands'
+yes_ "overlap ask: asks for the whole corrected rule" has "$out" 'as it now stands'

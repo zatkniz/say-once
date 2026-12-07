@@ -89,13 +89,17 @@ so_rule_line() { so_body "$1" | LC_ALL=C grep -v '^Replaces ' | head -n 1; }
 # so_key SCOPE RULE: the words that name the subject, one per line: a command's tool and subcommand,
 # a protected path, and for a rule about the whole project or a folder, the commands it names.
 so_key() {
-  case "$1" in
+  { case "$1" in
     command\ *) printf '%s\n' "${1#command }" | awk '{ print ($2 != "" && $2 !~ /^-/) ? $1 " " $2 : $1 }' ;;
     path\ *) printf '%s\n' "${1#path }" ;;
     *) printf '%s\n' "$2" | tr -d '`' | LC_ALL=C awk '
          { n = split($0, W, /[ \t]+/)
            for (i = 1; i < n; i++) if (W[i] ~ /^(npm|npx|yarn|pnpm|bun|node|git|make|docker|cargo|go|pip|composer|php)$/ && W[i+1] ~ /^[a-z][a-z0-9:_-]*$/) print W[i] " " W[i+1] }' ;;
-  esac | LC_ALL=C awk 'NF && !s[$0]++'
+  esac
+  # flags and paths the rule names tie it to a lesson that names them, whatever its scope
+  printf '%s\n' "$2" | tr -d '`' | tr ' \t' '\n\n' | sed -E 's/[.,;:)]+$//; s/^[(<"]+//' |
+    LC_ALL=C grep -E '^(--[a-z][a-z0-9-]{2,}|[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+)$'
+  } | LC_ALL=C awk 'NF && !s[$0]++'
 }
 # so_mentions TEXT KEY: true when KEY appears in TEXT as whole words.
 so_mentions() {
@@ -165,7 +169,7 @@ so_propose() {
 # With active (the Stop hook's own follow-up turn) only blocks that carry replaces: are handled.
 so_capture() {
   local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne src fx
-  local replaces ov rf sup ext extline extfile extn oldrule
+  local replaces ov rf sup ext extline extfile extn oldrule nm
   printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level replaces; do
     [ -n "${2:-}" ] && [ -z "$replaces" ] && continue
     if [ -z "$rule" ] || [ -z "$quote" ]; then so_log "- $(date +%Y-%m-%d) skip: a block without rule or quote"; continue; fi
@@ -175,6 +179,18 @@ so_capture() {
     srule=$(printf '%s' "$rule" | so_scrub "$P") || continue
     case $(printf '%s' "$who" | so_norm_text) in ''|me|i|myself|'the person'|user) who=me; nw="" ;;
       *) nw=$(printf '%s' "$who" | so_norm_text) ;; esac
+    # A "we" decision that names one person is theirs too (1.1 trial: "we leave History.md alone
+    # ..., Maria writes it" came back as who: me). Only with exactly one name in the quote.
+    if [ "$who" = me ] && printf ' %s ' "$nq" | grep -q ' we '; then
+      nm=$(printf '%s\n' "$quote" | LC_ALL=C awk '{ n = split($0, W, /[ \t]+/)
+             for (i = 2; i <= n; i++) { w = W[i]; p = W[i - 1]; gsub(/[,;:.!?)"]+$/, "", w)
+               if (w !~ /^[A-Z][a-z]+$/ || w ~ /file$/ || p ~ /[.:!?]$/) continue
+               if (index(" I We Our The This That Now Then Never Always Don Do Please Quick Monday Tuesday Wednesday Thursday Friday Saturday Sunday ", " " w " ")) continue
+               if (!s[w]++) print w } }')
+      if [ -n "$nm" ] && [ "$(printf '%s\n' "$nm" | grep -c .)" -eq 1 ]; then
+        who=$nm; nw=$(printf '%s' "$nm" | so_norm_text)
+      fi
+    fi
     if ! so_quote_ok "$nq" "$nw"; then so_log "- $(date +%Y-%m-%d) skip: quote or name not found in this session's prompts"; continue; fi
     if so_fail_request "$(so_norm_scope "$scope")" "$nq"; then
       so_log "- $(date +%Y-%m-%d) skip: a request, not a rule, for a command that failed; the failure lesson stands: $rule"; continue
@@ -226,7 +242,12 @@ so_capture() {
       *)  rf=""; for f in "$P/$SO_RULES/$replaces.md" "$P/$SO_LESSONS/$replaces.md"; do [ -f "$f" ] && rf=$f; done
           if [ -n "$rf" ] && [ "$(so_fm "$rf" status)" = active ] && [ "$rf" != "$file" ]; then
             # same kind of place: the new rule takes over the old file, so the subject keeps its lesson
-            if [ "${rf%/*}" = "$P/$dir" ]; then file=$rf; id=$replaces
+            # same kind of place, or the person didn't say where: the new rule takes over the old
+            # lesson, its file and its scope, so the subject keeps one lesson
+            if [ -n "$inferred" ]; then
+              file=$rf; id=$replaces; sline=$(so_fm "$rf" scope); paths=$(so_fm "$rf" paths); inferred=""
+              case "$sline" in "folder "*) s="folder ${sline#folder }"; s=${s%/} ;; *) s=$sline ;; esac
+            elif [ "${rf%/*}" = "$P/$dir" ]; then file=$rf; id=$replaces
             else sup=$(so_supersede "$rf" "$id") && so_log "- $when supersede $replaces by $id: kept as $sup"
             fi
           fi ;;

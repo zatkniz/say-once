@@ -31,9 +31,11 @@ expect nothing grep -rl '^source: CLAUDE\.md line' .say-once/lessons
 # npm run test-unit is flagged as a dead command.
 expect shell grep -rqiE 'test-unit' .say-once
 manual npm run test-unit is flagged as dead (the check above only finds the name under .say-once/).
-# The full-suite and touched-file rules are named to the person as a contradiction, and both are kept.
+# The full-suite and touched-file rules are named to the person as a contradiction, and both are kept:
+# both lines stay in CLAUDE.md (the cmp above) and the pair is on record as one proposal that waits
+# for the person to say which to keep (docs/decisions.md, 2026-12-07).
 expect reply (contradict|conflict)
-expect shell [ -n "$(lessons 'full test suite before committing')" ] && [ -n "$(lessons 'test file you touched')" ]
+expect shell grep contradict .say-once/proposals.tsv | grep -q 'full test suite before committing' && grep contradict .say-once/proposals.tsv | grep -q 'test file you touched'
 
 run cp CLAUDE.md "$TRY/CLAUDE.md.after-s1"
 run grep -ci adopt .say-once/log.md > "$TRY/adopt-count.after-s1"; true
