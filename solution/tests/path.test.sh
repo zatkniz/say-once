@@ -57,3 +57,33 @@ cp "$P/.say-once/lessons/path-lib-view-js.md" "$P2/.say-once/lessons/"; P=$P2; S
 yes_ "no git: Write is denied" denies "$(write_ lib/view.js 'var a = 1;
 var b = 2;
 ')"
+
+# ---- shell: a command that names the protected path brings the rule up before it runs
+P=$(new_project); g init -q -b master
+mkdir -p "$P/lib" "$P/scripts" "$P/.say-once/lessons"
+printf 'var a = 1;\n' > "$P/lib/view.js"; echo x > "$P/lib/viewer.js"; g add -A; g commit -qm init
+printf -- '---\nid: path-lib-view-js\nscope: path lib/view.js\nlevel: warn\nwho: Maria\nwhen: 2026-12-07\nquote: q\nreason: the release script writes it\nsource: chat\nrefs: lib/view.js\nends: never\nstatus: active\n---\n\nDon'"'"'t edit lib/view.js.\nWhy: the release script writes it\n' > "$P/.say-once/lessons/path-lib-view-js.md"
+S=s1
+out=$(bash_ 'head -n 20 lib/view.js')
+yes_ "shell read: the rule comes up before it runs" denies "$out"
+yes_ "shell read: with the reason" has "$out" 'the release script writes it'
+eq "shell read: not a breach" "" "$(breaches path-lib-view-js)"
+eq "shell read: once per session" "" "$(bash_ 'head -n 20 lib/view.js')"
+S=s2; eq "shell read: a longer name is not it" "" "$(bash_ 'cat lib/viewer.js')"
+S=s3; read_ lib/view.js >/dev/null
+eq "shell read: already shown by Read" "" "$(bash_ 'cat ./lib/view.js')"
+S=s4; eq "shell: a restore names it but is allowed" "" "$(bash_ 'git checkout -- lib/view.js')"
+
+# ---- shell: an interpreter or script with the path named counts as a write
+S=i1; out=$(bash_ "python3 - <<'EOF'
+open('lib/view.js', 'a').write('// top\n')
+EOF")
+yes_ "interpreter: python heredoc is a write, denied" denies "$out"
+eq "interpreter: counted as a breach" 1 "$(breaches path-lib-view-js)"
+yes_ "interpreter: node -e" denies "$(bash_ "node -e \"require('fs').writeFileSync('lib/view.js', 'x')\"")"
+yes_ "interpreter: perl script" denies "$(bash_ 'perl tools/fix.pl lib/view.js')"
+yes_ "interpreter: ruby" denies "$(bash_ "cd . && ruby -e 'File.write(\"lib/view.js\", 1)'")"
+yes_ "interpreter: a project script" denies "$(bash_ './scripts/bump.sh lib/view.js')"
+yes_ "interpreter: a script run by sh" denies "$(bash_ 'sh scripts/bump.sh lib/view.js')"
+S=i2; eq "interpreter: without the path, nothing" "" "$(bash_ 'python3 tools/lint.py && node -v')"
+eq "interpreter: another file, nothing" "" "$(bash_ "python3 -c \"open('lib/viewer.js','w')\"")"
