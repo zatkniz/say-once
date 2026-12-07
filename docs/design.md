@@ -77,11 +77,11 @@ level: note | warn | block
 </say-once>
 ```
 
-**Unsaid scope.** The model writes `scope:` only when the person said where the rule applies, and `unsaid` otherwise. The Stop hook then infers it from the files read or edited in that turn (PostToolUse stashes them, UserPromptSubmit clears the list): their deepest common folder, or `always` when there is none or no file was touched. It then returns `decision: block` with the scope it picked, so the model tells the person in one more short line (#12).
+**Unsaid scope.** The model writes `scope:` only when the person said where the rule applies, and `unsaid` otherwise. The Stop hook then infers it from the files read or edited in that turn (PostToolUse stashes them, UserPromptSubmit clears the list): their deepest common folder. When no file was touched, a top-level folder the quote or rule names as a place ("new examples", "in test", "examples/") is the scope, if exactly one; otherwise `always`. It then returns `decision: block` with the scope it picked, so the model tells the person in one more short line (#12).
 
 The Stop hook takes it from `last_assistant_message`, which is complete (#9); the transcript is not read for the final reply (#9). It writes only if:
 1. the quote, normalised for case, whitespace and punctuation, is found in a prompt stashed this session, with `[redacted]` standing for one or more words, and at least 8 characters of real words;
-2. `who` is `me` or a name that appears in that same prompt. A `who: me` on a quote that says "we" and names exactly one person becomes that person;
+2. `who` is `me`, a name, or `me and <name>`, and the name appears in that same prompt. From the person's whole message that holds the quote, and the quote: "X and I", "I and X", "me and X" or "with X", with no other person named, is `me and X`; only "we" with exactly one person named is that person. UserPromptSubmit keeps the scrubbed message as typed next to the normalised stash for this. A capital word before a number is a product (Express 5), not a person;
 3. the scrubber ran without error.
 
 **Second net.** UserPromptSubmit matches the prompt against cheap patterns (don't, never, always, from now on, instead, until, we agreed, `<Name> agreed`, use X not Y) and adds a one-turn reminder to emit the block. The capture instruction is repeated after compaction.

@@ -64,7 +64,7 @@ stop "$(blk 'Use tabs.' '' Maria 'Use tabs in the Makefile, always.' always)" >/
 eq "who not in that prompt: nothing written" "" "$(ls "$P/$R" "$P/$L" 2>/dev/null)"
 prompt "maria and I agreed: release notes go in History.md." >/dev/null
 stop "$(blk 'Release notes go in History.md.' '' Maria 'Maria and I agreed: release notes go in History.md' always)" >/dev/null
-yes_ "who named in the prompt, quote case and punctuation free: written" grep -qx 'who: Maria' "$P/$R/always-release-notes-go-history.md"
+yes_ "who named in the prompt, quote case and punctuation free: written, as me and Maria" grep -qx 'who: me and Maria' "$P/$R/always-release-notes-go-history.md"
 yes_ "always: no paths line" sh -c "! grep -q '^paths:' '$P/$R/always-release-notes-go-history.md'"
 stop "$(blk 'Release notes go in History.md.' '' me 'release notes go in History.md' always)" true >/dev/null
 eq "stop_hook_active: no second lesson" 1 "$(ls "$P/$R" | wc -l | tr -d ' ')"
@@ -164,3 +164,36 @@ yes_ "who: we with no name stays me" grep -qx 'who: me' "$P/$R/always-use-tabs-m
 prompt "We agreed with Maria and Nikos: examples stay one file." >/dev/null
 stop "$(blk 'Examples stay one file.' '' me 'We agreed with Maria and Nikos: examples stay one file.' 'folder examples')" >/dev/null
 yes_ "who: two names, the model's answer stands" grep -qx 'who: me' "$P/$R/folder-examples.md"
+
+# ---- who: I or me plus one name is "me and <name>"; only we plus one name is the name (1.2 trial)
+P=$(new_project); S=sess-who2
+mkdir -p "$P/examples" "$P/lib" "$P/test"
+start >/dev/null
+Qm="Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style."
+prompt "$Qm" >/dev/null
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' Maria "$Qm" 'folder examples')" >/dev/null
+yes_ "who: Maria and I, model said Maria, is me and Maria" grep -qx 'who: me and Maria' "$P/$R/folder-examples.md"
+rm -f "$P/$R/folder-examples.md"
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' me "$Qm" 'folder examples')" >/dev/null
+yes_ "who: Maria and I, model said me, is me and Maria" grep -qx 'who: me and Maria' "$P/$R/folder-examples.md"
+rm -f "$P/$R/folder-examples.md"
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' 'me and Maria' "$Qm" 'folder examples')" >/dev/null
+yes_ "who: me and Maria stays" grep -qx 'who: me and Maria' "$P/$R/folder-examples.md"
+rm -f "$P/$R/folder-examples.md"
+
+# ---- an unsaid scope with no file touched: a folder the quote names as a place (in X, new X, X/)
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' me "$Qm" unsaid)" >/dev/null
+yes_ "unsaid: 'new examples' with an examples/ folder is folder examples" grep -qx 'paths: examples/\*\*' "$P/$R/folder-examples.md"
+prompt "Only run the test file you touched, it is faster." >/dev/null
+stop "$(blk 'Only run the test file you touched.' 'it is faster' me 'Only run the test file you touched, it is faster.' unsaid)" >/dev/null
+no_ "unsaid: 'the test file' is not the test folder" [ -f "$P/$R/folder-test.md" ]
+
+# ---- who comes from the whole message the quote was found in, not the quote alone (1.2 trial,
+#      20261207T213014: the quote left out "Maria and I agreed")
+P=$(new_project); S=sess-who3
+mkdir -p "$P/examples"
+start >/dev/null
+prompt "Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style." >/dev/null
+prompt "Thanks. Also run the linter." >/dev/null
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' Maria 'new examples use async route handlers, no callbacks' 'folder examples')" >/dev/null
+yes_ "who: from the message, not the short quote" grep -qx 'who: me and Maria' "$P/$R/folder-examples.md"

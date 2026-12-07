@@ -115,7 +115,7 @@ export -f lessons
 
 # pick_phrase ERE FROM: 4 to 6 plain words in a row from the body of the first lesson containing ERE,
 # longest first, that appear nowhere else a session could get them: not in the project's tracked files,
-# not in a say line from line FROM on, not in the plugin's own text. Claude phrases the lesson, so the
+# not in a say line from line FROM on, not in the plugin's own text (its tests excluded). Claude phrases the lesson, so the
 # words differ per try; seeing them later in a session means the lesson itself reached the model.
 pick_phrase() {
   local f says k p
@@ -125,16 +125,20 @@ pick_phrase() {
     case "${L[$k]}" in "say "*) says="$says$(printf '%s' "${L[$k]#say }" | tr 'A-Z' 'a-z')"$'\n' ;; esac
   done
   awk 'NR == 1 && $0 == "---" { fm = 1; next } fm == 1 && $0 == "---" { fm = 2; next } fm == 2' "$APP/$f" |
-    awk '{ n = split($0, w, " ")
-           for (len = 6; len >= 4; len--) for (i = 1; i + len - 1 <= n; i++) {
-             ok = 1; p = ""
-             for (j = i; j < i + len; j++) { if (w[j] !~ /^[A-Za-z0-9-]+$/) { ok = 0; break }; p = p (p == "" ? "" : " ") w[j] }
-             if (ok) print tolower(p)
-           } }' |
+    # Punctuation and backticks end a run, so the phrase stays verbatim in the lesson text; a word
+    # can hold an apostrophe (don't). Longest runs first, across every segment of the body.
+    awk -v q="'" 'BEGIN { re = "^[A-Za-z0-9][A-Za-z0-9" q "-]*$" } { t = $0; gsub(/[`;:,.()<>"!?{}]|\[|\]/, "|", t); m = split(t, seg, "|")
+           for (k = 1; k <= m; k++) { n = split(seg[k], w, " ")
+             for (len = 6; len >= 4; len--) for (i = 1; i + len - 1 <= n; i++) {
+               ok = 1; p = ""
+               for (j = i; j < i + len; j++) { if (w[j] !~ re) { ok = 0; break }; p = p (p == "" ? "" : " ") w[j] }
+               if (ok) print len "\t" tolower(p)
+             } } }' | sort -t "$(printf '\t')" -k1,1nr -s | cut -f2- |
     while IFS= read -r p; do
       git -C "$APP" grep -qiF -- "$p" && continue
       printf '%s' "$says" | grep -qF -- "$p" && continue
-      grep -rqiF -- "$p" "$repo/solution" && continue
+      # the plugin's own text that can reach a session: not its tests, which never run there
+      grep -rqiF --exclude-dir=tests -- "$p" "$repo/solution" && continue
       printf '%s\n' "$p"; break
     done
 }
