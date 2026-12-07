@@ -25,6 +25,8 @@ briefing() {
   cat <<'EOF'
 say-once keeps this project's memory. Lessons for the whole project load at session start. Lessons for a folder load when you read or edit a file there; lessons for a command arrive just before you run it.
 
+A lesson applies to new work: the code you write and the commands you run from now on. When the person only states a rule, acknowledge it and record it; don't search for or change existing code to follow it unless they ask.
+
 When the person corrects you, sets a rule or a preference, or tells you about an agreement, end your final reply (after your last tool call) with this block, and nothing after it:
 <say-once>
 rule: the rule in one line, as an instruction
@@ -55,7 +57,7 @@ case "$event" in
     # the second net: a prompt that sounds like a rule gets a one-turn reminder
     if printf '%s' "$prompt" | LC_ALL=C grep -qiE "(^|[^a-z])(don'?t|don’t|do not|never|always|from now on|instead|until|agreed|must|stop doing)([^a-z]|$)"; then
       printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' \
-        "$(so_json_str "say-once: this message may set a rule. If it does, end your final reply with the <say-once> block from the session briefing.")"
+        "$(so_json_str "say-once: this message may set a rule. If it does, it applies to new work: don't search for or change existing code to follow it unless the person asks for that too. Do what else the message asks, then end your final reply with the <say-once> block from the session briefing.")"
     fi
     ;;
   PostToolUse)

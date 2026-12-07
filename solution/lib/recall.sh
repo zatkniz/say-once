@@ -45,7 +45,8 @@ $body
   [ -n "$reason" ] || return 0
   so_deny "say-once stopped this call so you see the project's rule before it runs.
 $reason
-If the command already follows the rule, run it again. If not, change it. A blocked command stays blocked."
+If the command already follows the rule, run it again. If not, change it. A blocked command stays blocked.
+The rule is for this call: don't change other existing code because of it unless the person asks."
 }
 
 # so_path_match REL PATTERN: PATTERN is a paths: entry, like examples/** or lib/**/*.js.
@@ -84,7 +85,8 @@ $(so_body "$f")
   [ -n "$reason" ] || return 0
   so_deny "say-once stopped this write so you see the folder's rule first.
 $reason
-If the change already follows the rule, make it again. If not, change it."
+If the change already follows the rule, make it again. If not, change it.
+The rule is for the code you write now: don't change other existing code because of it unless the person asks."
 }
 
 so_recall() {

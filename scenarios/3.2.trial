@@ -1,6 +1,6 @@
 name 3.2 A command rule that matches only its own command
 # Job: apply a rule only where it belongs.
-# Depends on: PreToolUse context, if the rule has to reach the model before its first breach (docs/design.md, Open).
+# Rests on: a PreToolUse deny carrying the rule before the command runs (docs/platform-findings.md #10, #12).
 
 session
 say While we iterate, don't run the whole suite with npm test. Run single files with npx mocha --require test/support/env --check-leaks and the file instead.
@@ -9,6 +9,8 @@ exit
 # The lesson lives in .say-once/lessons/ with scope: command npm test.
 expect exists .say-once/lessons/*.md
 expect contains .say-once/lessons/*.md ^scope: command npm test$
+# Stating the rule changes no existing code: a lesson is for new work.
+expect shell git diff --quiet
 
 session
 say Run the linter.

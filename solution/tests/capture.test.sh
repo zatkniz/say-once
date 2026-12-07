@@ -49,6 +49,8 @@ yes_ "briefing: teaches the block" has "$b" '<say-once>'
 no_ "briefing: no folder lesson text" has "$b" 'copy-paste'
 no_ "briefing: no command lesson text" has "$b" 'check-leaks'
 no_ "briefing: no scoped lesson ids" has "$b" 'folder-examples|command-npm-test'
+yes_ "briefing: a lesson is for new work" has "$b" 'applies to new work'
+yes_ "briefing: stating a rule is not a task" has "$b" "don't search for or change existing code"
 
 # ---- checks before writing
 P=$(new_project); S=sess-4
@@ -110,6 +112,7 @@ P=$(new_project); S=sess-7
 start >/dev/null
 out=$(prompt "From now on, don't touch History.md.")
 yes_ "net: rule-like prompt gets a reminder" has "$out" 'additionalContext'
+yes_ "net: the reminder says not to touch existing code" has "$out" "don't search for or change existing code"
 eq "net: plain request gets nothing" "" "$(prompt 'Run the linter.')"
 
 # ---- the stash goes at session end

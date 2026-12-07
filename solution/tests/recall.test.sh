@@ -25,6 +25,7 @@ S=r1
 out=$(pre_bash 'npm test 2>&1 | tail -40')
 yes_ "command: matching segment is stopped" denies "$out"
 yes_ "command: with the lesson" has "$out" 'check-leaks'
+yes_ "command: for this call only" has "$out" "don't change other existing code"
 eq "command: shown once per session" "" "$(pre_bash 'npm test')"
 eq "command: pnpm is not npm" "" "$(pre_bash 'pnpm --version')"
 eq "command: npm run lint is not npm test" "" "$(pre_bash 'npm run lint')"
@@ -49,6 +50,7 @@ eq "folder: examples2/ is not examples/" "" "$(pre_write examples2/a.js)"
 out=$(pre_write examples/health-check/index.js)
 yes_ "folder: first write there is stopped" denies "$out"
 yes_ "folder: with the lesson" has "$out" 'copy-paste'
+yes_ "folder: for this change only" has "$out" "don't change other existing code"
 eq "folder: once per session" "" "$(pre_write examples/health-check/package.json)"
 S=f2
 loaded .claude/rules/say-once/folder-examples.md >/dev/null
