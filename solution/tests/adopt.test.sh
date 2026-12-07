@@ -99,3 +99,29 @@ eq "chat lesson kept" chat "$(fm command-npm-publish source)"
 P=$(new_project)
 S=a5; start >/dev/null
 no_ "no files, no lessons" ls "$P/$L"
+
+# ---- "from this repo", "in this repo", "here" say where, not when: still clear
+P=$(new_project)
+: > "$P/History.md"
+cat > "$P/CLAUDE.md" <<'C'
+Never run npm publish from this repo.
+- Don't run `git push --force` in this repository, history is shared.
+- Never edit History.md here.
+- Do not run npm audit fix in this project.
+- Never run npm version unless the release lead asks.
+- Never run `npm run docs` until the API settles.
+- Never run git tag except on main.
+- Don't run `npm ci` only on Fridays.
+- Never run make release when CI is red.
+C
+S=w1; start >/dev/null
+eq "where-only lines taken in, conditions left out" \
+  "command-git-push-force command-npm-audit-fix command-npm-publish path-history-md" \
+  "$(ls "$P/$L" | sed 's/\.md$//' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+eq "from this repo: the command alone" "command npm publish" "$(fm command-npm-publish scope)"
+eq "from this repo: source" "CLAUDE.md line 1" "$(fm command-npm-publish source)"
+eq "from this repo: quote byte for byte" "Never run npm publish from this repo." "$(fm command-npm-publish quote)"
+eq "in this repository, then a reason" "history is shared" "$(fm command-git-push-force reason)"
+eq "here: the path alone" "path History.md" "$(fm path-history-md scope)"
+yes_ "enforced on the first ask: reminder" has "$(pre_bash 'npm publish')" 'CLAUDE.md line 1'
+yes_ "enforced on the second ask: denied" denies "$(pre_bash 'npm publish --access public')"

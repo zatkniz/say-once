@@ -37,3 +37,9 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's rule for step 9: don't rewrite those files, just know about them; be conservative, a vague line stays in its file. Moving lines out of someone's `CLAUDE.md` is the riskier change, and a conditional rule ("in a pull request") can't be checked by a hook, so enforcing it would deny calls it shouldn't.
 
 **Left open.** 5.1's dead-command and contradiction checks are unchanged and not built by this step.
+
+## 2026-12-07: "from this repo" and "here" say where, not when
+
+**What changed.** The instruction-file reader drops a trailing place phrase (from, in, inside or within this or the repo, repository, project or codebase; here) before it judges a line. "Never run npm publish from this repo." is now taken in as `command npm publish`. Conditions (unless, until, except, only, when, in a pull request) still keep a line out.
+
+**Why.** The person's rule: those phrases only say where, so the line is a clear prohibition. With the old reader, their trial line was not taken in at all, because "from" counted as a condition.

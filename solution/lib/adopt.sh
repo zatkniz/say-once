@@ -25,6 +25,8 @@ so_rule_lines() {
       q = sprintf("%c%c%c", 226, 128, 153); FS = "\n"
       tools = " npm npx yarn pnpm bun deno node git make docker rm cargo go pip python composer php kubectl terraform gh glab "
       stop = " a an the this that these any anything from in on at to for with without when unless if before after while during except until or and "
+      # where, not when: these restate the project and never make a line conditional
+      place = "[ \t]+((from|in|inside|within) (this|the) (repo|repository|project|codebase)|here)"
     }
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     # cut the first n characters off both t (as written) and l (lowercase)
@@ -48,6 +50,7 @@ so_rule_lines() {
         e = match(t, /[,;:]|[ \t]+(-|--|\342\200\224|\342\200\223)[ \t]/)
         if (e) { target = substr(t, 1, e - 1); rest = substr(t, e) } else { target = t; rest = "" }
         target = trim(target); sub(/\.$/, "", target)
+        if (match(tolower(target), place "$")) target = substr(target, 1, RSTART - 1)
         n = split(tolower(target), W, /[ \t]+/)
         if (kind == "command") {
           if (n > 4 || index(tools, " " W[1] " ") == 0) next
@@ -55,6 +58,8 @@ so_rule_lines() {
         } else if (n != 1 || target !~ /[.\/]/) next
       }
       target = trim(target); if (target == "" || target ~ /\t/) next
+      # a place phrase right after a backticked command: dropped when a separator or the end follows
+      if (match(tolower(rest), "^" place) && substr(rest, RLENGTH + 1) ~ /^([ \t]*[.,;:]|[ \t]+-|[ \t]*$)/) rest = substr(rest, RLENGTH + 1)
       rest = trim(rest); sub(/\.$/, "", rest)
       reason = ""
       if (rest != "") {

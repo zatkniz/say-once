@@ -112,7 +112,7 @@ It runs at every SessionStart, with no command, and skips the run when the instr
 - a prohibition: never, don't, do not, must not;
 - a verb: run, use, execute (command) or edit, modify, change, touch, delete (path);
 - a target: a command in backticks, or a short bare command that starts with a known tool and ends the line; a path that exists, relative to the folder of a subfolder `CLAUDE.md`;
-- after it, nothing, or a reason set off by `,` `;` `:` or a dash.
+- after it, nothing, or a reason set off by `,` `;` `:` or a dash. A place that only says where (from this repo, in this project, here) may come first; a condition (unless, until, except, only, when, in a pull request) keeps the line out.
 
 A vague or conditional line stays in its file, untouched and untaken: "Never edit History.md in a pull request", "never run `npm run bench` unless asked", "Only run the test file you touched".
 
