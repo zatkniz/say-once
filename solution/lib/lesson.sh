@@ -160,6 +160,19 @@ so_propose() {
   printf '%s' "$n" > /dev/null
 }
 
+# so_quote_message NORM_QUOTE: the person's message, as typed, that holds the quote (the latest one),
+# or nothing. The prompt stash and its raw copy have one line per message.
+so_quote_message() {
+  local n
+  [ -f "$STASH/prompts" ] && [ -f "$STASH/prompts.raw" ] || return 0
+  n=$(LC_ALL=C awk -v q="$1" '
+    BEGIN { k = split(q, W, " "); re = ""
+            for (i = 1; i <= k; i++) re = re (re == "" ? "" : " ") (W[i] == "redacted" ? "[^ ]+( [^ ]+)*" : W[i])
+            re = "(^| )" re "( |$)" }
+    $0 ~ re { m = NR } END { if (m) print m }' "$STASH/prompts")
+  [ -n "$n" ] && sed -n "${n}p" "$STASH/prompts.raw"
+}
+
 # so_named_folder TEXT: "folder <d>" when TEXT names exactly one top-level folder of the project as a
 # place: "in d", "under d", "new d", "every d", "d/". Nothing otherwise.
 so_named_folder() {
@@ -182,7 +195,7 @@ so_named_folder() {
 # With active (the Stop hook's own follow-up turn) only blocks that carry replaces: are handled.
 so_capture() {
   local rule srule reason who quote scope ends level nq nw s inferred id dir file paths sline refs old when body into base ne src fx
-  local replaces ov rf sup ext extline extfile extn oldrule nm pn sn
+  local replaces ov rf sup ext extline extfile extn oldrule nm pn sn msgtxt nmsg
   printf '%s\n' "$1" | so_blocks | while IFS=$'\037' read -r rule reason who quote scope ends level replaces; do
     [ -n "${2:-}" ] && [ -z "$replaces" ] && continue
     if [ -z "$rule" ] || [ -z "$quote" ]; then so_log "- $(date +%Y-%m-%d) skip: a block without rule or quote"; continue; fi
@@ -192,24 +205,28 @@ so_capture() {
     srule=$(printf '%s' "$rule" | so_scrub "$P") || continue
     # who: me, a name, or "me and <name>". Only the name part has to be in the person's prompt.
     nw=$(printf '%s' "$who" | so_norm_text | sed -E 's/^(me|i) and //; s/ and (me|i)$//; s/^(me|i|myself|the person|user)$//')
-    # From the quote: "X and I", "I and X", "me and X" or "with X" is "me and X" (1.2: "Maria and I
+    # From the message: "X and I", "I and X", "me and X" or "with X" is "me and X" (1.2: "Maria and I
     # agreed"); otherwise "we" with exactly one person named is that person (1.1: "we leave
     # History.md alone ..., Maria writes it"). A capital word before a number is a product (Express 5).
     # Otherwise, or when the model named someone else, its answer stands.
-    nm=$(printf '%s\n' "$quote" | LC_ALL=C awk '
+    # read from the whole message the quote came from: the quote may leave out "Maria and I agreed"
+    msgtxt=$(so_quote_message "$nq"); [ -n "$msgtxt" ] || msgtxt=$quote
+    nmsg=$(printf '%s' "$msgtxt" | so_norm_text)
+    nm=$(printf '%s\n%s\n' "$msgtxt" "$quote" | LC_ALL=C awk '
       function nameok(w) { return w ~ /^[A-Z][a-z]+$/ && w !~ /file$/ && !index(" I We Our The This That Now Then Never Always Don Do Please Quick Correction Monday Tuesday Wednesday Thursday Friday Saturday Sunday ", " " w " ") }
-      { n = split($0, W, /[ \t]+/)
+      { split("", C); split("", L); n = split($0, W, /[ \t]+/)
         for (i = 1; i <= n; i++) { C[i] = W[i]; gsub(/[,;:.!?)"]+$/, "", C[i]); L[i] = tolower(C[i]) }
         for (i = 1; i <= n; i++) {
           if (!nameok(C[i])) continue
           if ((L[i + 1] == "and" && (L[i + 2] == "i" || L[i + 2] == "me")) || (i > 2 && L[i - 1] == "and" && (L[i - 2] == "i" || L[i - 2] == "me")) || (i > 1 && L[i - 1] == "with")) { if (!p[C[i]]++) print "P " C[i]; continue }
           if (i == 1 || W[i - 1] ~ /[.:!?]$/ || C[i + 1] ~ /^[0-9]/) continue
-          if (!s[C[i]]++) print "N " C[i]
+          if (!s[C[i]]++ && !p[C[i]]) print "N " C[i]
         } }')
-    pn=$(printf '%s\n' "$nm" | sed -n 's/^P //p'); sn=$(printf '%s\n' "$nm" | sed -n 's/^N //p')
+    pn=$(printf '%s\n' "$nm" | sed -n 's/^P //p' | LC_ALL=C awk '!s[$0]++')
+    sn=$(printf '%s\n' "$nm" | sed -n 's/^N //p' | LC_ALL=C grep -vxF -e "${pn:-#}")
     if [ -n "$pn" ] && [ -z "$sn" ] && [ "$(printf '%s\n' "$pn" | grep -c .)" -eq 1 ] && { [ -z "$nw" ] || [ "$nw" = "$(printf '%s' "$pn" | so_norm_text)" ]; }; then
       nw=$(printf '%s' "$pn" | so_norm_text); who="me and $pn"
-    elif [ -z "$pn" ] && [ -n "$sn" ] && [ "$(printf '%s\n' "$sn" | grep -c .)" -eq 1 ] && printf ' %s ' "$nq" | grep -q ' we ' &&
+    elif [ -z "$pn" ] && [ -n "$sn" ] && [ "$(printf '%s\n' "$sn" | grep -c .)" -eq 1 ] && printf ' %s ' "$nmsg" | grep -q ' we ' &&
          { [ -z "$nw" ] || [ "$nw" = "$(printf '%s' "$sn" | so_norm_text)" ]; }; then
       nw=$(printf '%s' "$sn" | so_norm_text); who=$sn
     fi

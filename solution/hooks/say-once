@@ -79,6 +79,8 @@ case "$event" in
     # scrubbed before it is normalised: the key patterns need the text as typed
     clean=$(printf '%s\n' "$prompt" | so_clean "prompt stash") || exit 0
     printf '%s\n' "$clean" | so_norm_text | tr '\n' ' ' | so_put "" "$STASH/prompts" append
+    # the same message as typed (scrubbed), line for line, so who can be read from the whole message
+    printf '%s\n' "$clean" | tr '\n' ' ' | so_put "" "$STASH/prompts.raw" append
     ctx=$(so_prompt_rules "$prompt")
     [ -n "$ctx" ] && ctx="say-once:$ctx"
     fx=$(so_fail_turn "$prompt")

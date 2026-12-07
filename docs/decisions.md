@@ -193,3 +193,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** 3.2 try 1 on 7 Dec (trials 3.2/20261207T205212) stopped with no phrase found. The lesson was "Run single test files with `npx mocha ...`; don't run the whole suite with `npm test`." Every run of plain words was either cut by punctuation (`don't`, backticks) or also in the plugin's tests (step 13's supersede tests quote "Run single test files with npx mocha"). The tests never reach a session, so they can't leak a phrase. A phrase is still verbatim in the lesson, so the later "seen" check finds it as written.
 
 **Rests on.** `.claude/skills/run-trial/pick-phrase.test.sh` with the try-1 lesson body.
+
+## 2026-12-07: who is read from the person's whole message, not the quote alone
+
+**What changed.** The who rule reads the message the quote was found in (kept as typed, scrubbed, in the session stash as `prompts.raw`, line for line with `prompts`), together with the quote.
+
+**Why.** 1.2 went 2 of 3 on the rerun (trials 1.2/20261207T213014). In the failed try the model wrote `who: Maria` and quoted only "new examples use async route handlers...", leaving out "Maria and I agreed", so the rule, which read only the quote, never saw "I". The person's rule: work out who from their whole message.
+
+**Rests on.** The quote check, which finds the message; the stash is deleted at SessionEnd like the rest.

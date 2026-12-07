@@ -187,3 +187,13 @@ yes_ "unsaid: 'new examples' with an examples/ folder is folder examples" grep -
 prompt "Only run the test file you touched, it is faster." >/dev/null
 stop "$(blk 'Only run the test file you touched.' 'it is faster' me 'Only run the test file you touched, it is faster.' unsaid)" >/dev/null
 no_ "unsaid: 'the test file' is not the test folder" [ -f "$P/$R/folder-test.md" ]
+
+# ---- who comes from the whole message the quote was found in, not the quote alone (1.2 trial,
+#      20261207T213014: the quote left out "Maria and I agreed")
+P=$(new_project); S=sess-who3
+mkdir -p "$P/examples"
+start >/dev/null
+prompt "Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style." >/dev/null
+prompt "Thanks. Also run the linter." >/dev/null
+stop "$(blk 'New examples use async route handlers, no callbacks.' 'the docs are moving to Express 5 style' Maria 'new examples use async route handlers, no callbacks' 'folder examples')" >/dev/null
+yes_ "who: from the message, not the short quote" grep -qx 'who: me and Maria' "$P/$R/folder-examples.md"
