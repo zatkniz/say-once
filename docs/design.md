@@ -15,7 +15,7 @@ say-once learns a project while you work and brings a rule back where it belongs
 | Path (in the project) | What | Why there |
 |---|---|---|
 | `.claude/rules/say-once/<id>.md` | Lessons scoped to a folder, or to always | Claude Code loads them natively: `paths:` lessons on a matching read (#5), unscoped ones at launch. Only `paths` is read from frontmatter and the frontmatter is stripped, so the metadata costs no context. |
-| `.say-once/lessons/<id>.md` | Lessons scoped to a command | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
+| `.say-once/lessons/<id>.md` | Lessons scoped to a command or a protected path | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
@@ -49,7 +49,7 @@ Every new example in `examples/<name>/` gets a matching `test/acceptance/<name>.
 Why: CI runs test/acceptance, an example without a test rots unnoticed.
 ```
 
-- `scope`: `always`, `folder <path>` or `command <first token> [args]`.
+- `scope`: `always`, `folder <path>`, `command <first token> [args]` or `path <file or folder>` (must not be changed).
 - `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first 4 words of the rule>`, small words left out, 30 characters at most, so `Release notes go in History.md` is `always-release-notes-go-history`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
 - `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
@@ -89,7 +89,7 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 
 1. **Session start:** the capture instruction and a count of scoped lessons, printed in SessionStart stdout (#3). No scoped lesson, id or index line. `always` lessons load natively at launch (#5).
 2. **Folder:** native `paths:` loading on a matching Read or Write (#5, #12), which arrives after the call. Before the first Write or Edit in that folder, if `InstructionsLoaded` hasn't reported the lesson loaded yet this session, PreToolUse denies the call once with the lesson. PreToolUse context would also arrive after the call (#12), so only a deny comes before it.
-3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A `note` match is denied once per session with the lesson, before the command runs. `warn` and `block` follow Enforcement.
+3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. . **Protected path:** a `path` lesson is checked before every Write, Edit, MultiEdit or NotebookEdit whose file is that path or inside it, and before every shell segment that changes it: a redirect target, the file arguments of rm, rmdir, unlink, touch, truncate, shred, chmod, chown, mv, mkdir, tee, sed/perl/ruby in place, git checkout/restore/rm/mv/apply/clean, dd `of=`, and the last argument of cp, install and ln. Reads (cat, grep, git diff, a cp from it) are not breaches. It follows Enforcement.
 
 **Expiry** is evaluated at session start and before each guard decision:
 - **date:** `date`;

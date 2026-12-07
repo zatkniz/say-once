@@ -90,3 +90,35 @@ eq "block: lesson count" 5 "$(fm .say-once/lessons/command-git-push.md breaches)
 eq "block: git status passes" "" "$(pre_bash 'git status')"
 eq "block: git commit passes" "" "$(pre_bash 'git commit -m x')"
 eq "state: one row per lesson" 2 "$(grep -c . "$P/.say-once/state.tsv")"
+
+# ---- path: edits and shell writes to a protected file or folder
+pre_write() { hook PreToolUse "{\"session_id\":\"$S\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"${2:-Write}\",\"tool_input\":{\"file_path\":$(json_q "$P/$1"),\"content\":\"x\"}}"; }
+P=$(new_project)
+mkdir -p "$P/.say-once/lessons" "$P/lib/router"
+pl() {  # pl ID SCOPE LEVEL BODY
+  printf -- '---\nid: %s\nscope: %s\nlevel: %s\nwho: pre-existing\nwhen: 2026-12-07\nquote: %s\nreason: not stated\nsource: CLAUDE.md line 4\nrefs: %s\nends: never\nstatus: active\n---\n\n%s\n' \
+    "$1" "$2" "$3" "$4" "${2#path }" "$4" > "$P/.say-once/lessons/$1.md"
+}
+pl path-history-md 'path History.md' block "- Never edit History.md, the release script writes it."
+pl path-lib-router 'path lib/router' warn "- Don't modify lib/router."
+S=p1
+out=$(pre_write History.md Edit)
+yes_ "path: Edit of a protected file is denied" denies "$out"
+yes_ "path: deny names the source file and line" has "$out" 'CLAUDE.md line 4'
+yes_ "path: Write too" denies "$(pre_write History.md)"
+eq "path: a file with a longer name is not it" "" "$(pre_write History.md.bak)"
+eq "path: another file" "" "$(pre_write Readme.md Edit)"
+for c in 'echo x >> History.md' 'sed -i s/a/b/ History.md' 'rm -f History.md' 'mv History.md old.md' 'cp x.md History.md' \
+         "cat > ./History.md <<'E'" 'git checkout -- History.md' 'tee History.md < x' 'cd lib && npm test; perl -pi -e s/a/b/ History.md'; do
+  yes_ "path by shell, denied: $c" denies "$(pre_bash "$c")"
+done
+for c in 'cat History.md' 'grep -n 2.0 History.md' 'git diff History.md' 'cp History.md /tmp/h.md' 'git log -- History.md' 'echo History.md'; do
+  eq "path by shell, a read is fine: $c" "" "$(pre_bash "$c")"
+done
+S=p2
+out=$(pre_write lib/router/index.js Edit)
+yes_ "path: a folder, first breach reminds" reminds "$out"
+yes_ "path: a folder, second is denied" denies "$(pre_write lib/router/route.js)"
+yes_ "path: a folder by shell" denies "$(pre_bash 'rm -rf lib/router')"
+eq "path: lib/routerx is not lib/router" "" "$(pre_write lib/routerx/a.js)"
+eq "path: counted" 3 "$(breaches path-lib-router)"

@@ -123,3 +123,15 @@ no_ "session end: stash removed" [ -d "$TMPDIR/say-once-$S" ]
 
 # ---- broken input never breaks the session
 eq "garbage input: no output" "" "$(hook Stop 'not json' 2>/dev/null; hook UserPromptSubmit '' 2>/dev/null)"
+
+# ---- a path lesson: a file not to change
+S=sess-path
+start >/dev/null
+Q3="Never touch History.md, the release script writes it."
+prompt "$Q3" >/dev/null
+stop "$(blk "Don't edit History.md." "the release script writes it" me "$Q3" 'path History.md')" >/dev/null
+H="$P/$L/path-history-md.md"
+yes_ "path: lesson outside the native rules" [ -f "$H" ]
+yes_ "path: scope line" grep -qx 'scope: path History.md' "$H"
+yes_ "path: refs the file" grep -qx 'refs: History.md' "$H"
+no_ "path: no paths line, it never loads natively" grep -q '^paths:' "$H"

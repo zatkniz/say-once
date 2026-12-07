@@ -82,6 +82,10 @@ eq "scope: empty is unsaid" "unsaid" "$(so_norm_scope '')"
 eq "scope: unsaid" "unsaid" "$(so_norm_scope 'unsaid')"
 eq "scope: nonsense is unsaid" "unsaid" "$(so_norm_scope 'wherever')"
 eq "scope: folder outside the project is refused" "unsaid" "$(so_norm_scope 'folder ../other')"
+eq "scope: path, a protected file" "path History.md" "$(so_norm_scope 'path `History.md`')"
+eq "scope: path, a protected folder" "path lib/router" "$(so_norm_scope 'path ./lib/router/')"
+eq "scope: path outside the project is refused" "unsaid" "$(so_norm_scope 'path /etc/hosts')"
+eq "scope: dir still means folder" "folder test" "$(so_norm_scope 'dir test')"
 
 inf() { printf '%s' "$1" | so_infer_scope; }
 eq "infer: nothing touched" "always" "$(inf '')"

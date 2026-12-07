@@ -107,6 +107,7 @@ so_capture() {
       always)     id="always-$(so_rule_id "$srule")"; dir=$SO_RULES; sline=always ;;
       folder\ *)  id="folder-$(so_slug "${s#folder }")"; dir=$SO_RULES; sline="folder ${s#folder }/"; paths="${s#folder }/**"; refs="${s#folder }/" ;;
       command\ *) id="command-$(so_slug "${s#command }")"; dir=$SO_LESSONS; sline=$s; refs=${s#command }; refs=${refs%% *} ;;
+      path\ *)    id="path-$(so_slug "${s#path }")"; dir=$SO_LESSONS; sline=$s; refs=${s#path } ;;
     esac
     file="$P/$dir/$id.md"; when=$(date +%Y-%m-%d)
     old=""; [ -f "$file" ] && old=$(so_body "$file")
