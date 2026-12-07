@@ -1,0 +1,7 @@
+**Their words:** One last check before finalizing. Prove install the way stranger get. It's a clean home directory, none of my setup. The install command from the README against the GitHub repo and scenario and one ans. Show me the output, then confirm everything is committed and pushed, the work log included.
+
+**What I did:** In my shell on their computer, with a fresh empty HOME, I tried `claude plugin marketplace add zatkniz/say-once`: the environment refuses every claude command but `claude -p`, and `claude -p` is disabled too, so the README's install command could not run here. I cloned github.com/zatkniz/say-once into the empty home: it is at 6357041, the same as local main and origin/main, with no uncommitted changes and all 67 work log entries tracked. From the clone, marketplace.json points at ./solution, plugin.json, the hooks and the tidy skill are there, and all 645 unit tests pass (bash 5.1). I drove scenario 1.2 through the cloned hooks in a fresh project, with a hand-written model reply quoting only half the sentence and who: Maria: the lesson came out as folder examples/, paths examples/**, who: me and Maria, and in session 2 a Write to examples/time/index.js was denied with the lesson. No secret patterns in the project or stash. This entry is a new commit on top, not pushed.
+
+**Files changed:** none besides this entry
+
+**Where it stands:** waiting for them: run the two install commands on their Mac in a clean HOME, and push this one work-log commit.
