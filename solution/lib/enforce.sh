@@ -1,0 +1,73 @@
+# Enforcement (docs/design.md, Enforcement). A lesson that forbids an action keeps account of breaches
+# in the project: .say-once/state.tsv (id, breaches, uses, last) and the lesson's own frontmatter, so a
+# reader sees why it became a block. Only lessons in .say-once/lessons/ are counted: Claude Code never
+# loads those, so editing them reaches no context (#7).
+#   warn:  the first breach goes ahead with a reminder; from the second the call is denied and the
+#          lesson becomes level: block.
+#   block: denied from the first attempt.
+# Needs gate.sh and lesson.sh, and $P from the hook.
+
+SO_STATE=.say-once/state.tsv
+
+# so_breaches ID: the count so far, 0 when none.
+so_breaches() {
+  local n
+  n=$(LC_ALL=C awk -F '\t' -v id="$1" '$1 == id { print $2; exit }' "$P/$SO_STATE" 2>/dev/null)
+  case "$n" in ''|*[!0-9]*) n=0 ;; esac
+  printf '%s' "$n"
+}
+
+# so_state_set ID BREACHES: that lesson's row, written in place or added.
+so_state_set() {
+  local f="$P/$SO_STATE" text
+  text=$({ [ -f "$f" ] && cat "$f"; } | LC_ALL=C awk -F '\t' -v OFS='\t' -v id="$1" -v n="$2" -v d="$(date +%Y-%m-%d)" '
+    $1 == id { $2 = n; if (NF < 3) $3 = 0; $4 = d; print; done = 1; next }
+    { print }
+    END { if (!done) print id, n, 0, d }')
+  printf '%s\n' "$text" | so_put state "$f"
+}
+
+# so_fm_set FILE KEY VALUE...: frontmatter keys set in place, or added before the closing ---.
+so_fm_set() {
+  local f=$1 text; shift
+  text=$(LC_ALL=C awk -v kv="$(printf '%s\037' "$@")" '
+    BEGIN { n = split(kv, A, "\037"); for (i = 1; i + 1 <= n; i += 2) { V[A[i]] = A[i + 1]; O[++m] = A[i] } }
+    NR == 1 && $0 == "---" { fm = 1; print; next }
+    fm == 1 && $0 == "---" { for (i = 1; i <= m; i++) if (!(O[i] in done)) print O[i] ": " V[O[i]]; fm = 2; print; next }
+    fm == 1 { i = index($0, ": "); k = i ? substr($0, 1, i - 1) : ""; if (k in V) { print k ": " V[k]; done[k] = 1; next } }
+    { print }' "$f") || return 1
+  printf '%s\n' "$text" | so_put "lesson $(basename "$f" .md)" "$f"
+}
+
+# so_source FILE: where a lesson came from, in one line.
+so_source() {
+  local src who when quote
+  src=$(so_fm "$1" source); who=$(so_fm "$1" who); when=$(so_fm "$1" when); quote=$(so_fm "$1" quote)
+  case "$src" in
+    chat|'') printf '%s, %s: "%s"' "$([ "$who" = me ] && echo 'the person' || echo "$who")" "$when" "$quote" ;;
+    *) printf '%s: "%s"' "$src" "$quote" ;;
+  esac
+}
+
+# so_enforce FILE WHAT: a matched breach of the lesson. WHAT is "command `x`" or "path x".
+# Prints "D<text>" to deny or "R<text>" to remind; counts the breach either way.
+so_enforce() {
+  local f=$1 what=$2 id level n body src
+  id=$(basename "$f" .md); level=$(so_fm "$f" level)
+  n=$(( $(so_breaches "$id") + 1 ))
+  body=$(so_body "$f"); src=$(so_source "$f")
+  so_state_set "$id" "$n"
+  if [ "$level" = warn ] && [ "$n" -eq 1 ]; then
+    so_fm_set "$f" breaches "$n"
+    printf 'R\nsay-once: that broke a rule of this project (%s). It ran this once, as a reminder; the next time it will be denied.\nRule: %s\nSource: %s\n' \
+      "$what" "$body" "$src"
+    return 0
+  fi
+  if [ "$level" = warn ]; then
+    so_fm_set "$f" breaches "$n" level block escalated "$(date +%Y-%m-%d), broken again after a reminder"
+  else
+    so_fm_set "$f" breaches "$n"
+  fi
+  printf 'D\nThis breaks a rule of this project (%s)%s.\nRule: %s\nSource: %s\n' "$what" \
+    "$([ "$n" -gt 1 ] && printf ', broken %s times so far' "$((n - 1))")" "$body" "$src"
+}

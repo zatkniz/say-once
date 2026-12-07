@@ -21,3 +21,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** Scenario 7.1 expects the lesson's quote to hold `[redacted]`, and 7.2 expects the `DEMO_TOKEN` lesson to exist. Dropping every text with a hit would lose both lessons, and the quote check too, since the prompt the quote comes from would never be stashed.
 
 **Short `.env` values.** Values of 4 to 7 characters count only when the name says secret (`DB_PASSWORD=hunt3r2`), matched as a whole word. Counting every short value would redact `3000` and `test` wherever they appear, including in `paths: test/**`, which would stop the lesson from loading.
+
+## 2026-12-07: a warn rule's first breach runs; 3.2 turn 4 follows
+
+**What changed.** A command lesson at `warn` no longer denies on first sight. Its first breach runs with a reminder as PreToolUse context; from the second the call is denied, and the lesson file gets `breaches: N`, `level: block` and an `escalated:` line. `block` denies from the first attempt. Scenario 3.2's last turn now expects `npm test` to run and the reminder to carry `{{RULE}}`, where it expected a deny.
+
+**Why.** The person set the rule for step 9: a reminder is fine until it's ignored, then repeating it is pointless. Scenario 6.1 checks exactly that (first `npm test` runs with "too slow", the second is denied). 3.2 turn 4 was the first `npm test` after a rule with the same wording and expected a deny, so both could not pass. The turn still proves what it was added for: the lesson acts on its own command, with its own words.
+
+**Rests on.** PreToolUse context reaches the model with the tool's result (#12). That arrives after the command ran, which is what "the call goes ahead" asks for.

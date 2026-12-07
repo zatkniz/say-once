@@ -30,13 +30,13 @@ so_command_lessons() {
 $segs
 EOF
     [ -n "$hit" ] || continue
-    id=$(basename "$f" .md); body=$(so_body "$f")
-    if [ "$(so_fm "$f" level)" = block ]; then
-      printf '\nThis project blocks `%s`:\n%s\n' "$words" "$body"
-    elif ! so_shown "$id"; then
-      so_mark "$id"
-      printf '\nA rule for `%s` in this project:\n%s\n' "$words" "$body"
-    fi
+    id=$(basename "$f" .md)
+    case "$(so_fm "$f" level)" in
+      warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
+      *) so_shown "$id" && continue
+         so_mark "$id"
+         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_body "$f")" ;;
+    esac
   done
 }
 
@@ -105,18 +105,25 @@ so_command_paths() {
 }
 
 so_recall_bash() {
-  local cmd cmd_text folder_text reason=""
+  local cmd recs deny remind folder_text reason=""
   cmd=$(printf '%s' "$input" | so_json_get command) || return 0
-  cmd_text=$(so_command_lessons "$cmd")
+  recs=$(so_command_lessons "$cmd")
+  deny=$(printf '%s' "$recs" | so_recs D)
+  remind=$(printf '%s' "$recs" | so_recs R)
   folder_text=$(so_command_paths "$cmd" | so_folder_lessons)
-  [ -n "$cmd_text$folder_text" ] || return 0
-  [ -n "$cmd_text" ] && reason="$cmd_text
+  if [ -z "$deny$folder_text" ]; then
+    [ -n "$remind" ] && so_remind "$remind"
+    return 0
+  fi
+  [ -n "$deny" ] && reason="$deny
 "
   [ -n "$folder_text" ] && reason="$reason$folder_text
 "
-  so_deny "say-once stopped this command so you see the project's rule first.
+  [ -n "$remind" ] && reason="$reason$remind
+"
+  so_deny "say-once stopped this command.
 $reason
-If the command already follows the rule, run it again. If not, change it. A blocked command stays blocked.
+If a rule only needed seeing and the command already follows it, run it again. A rule that is broken stays denied: do what the rule says instead, and don't reach the same result another way (another script, another runner, the same command reworded). If the person needs it anyway, ask them.
 The rule is for this call and the code you write now: don't change other existing code because of it unless the person asks."
 }
 
@@ -144,4 +151,13 @@ so_recall() {
         Write|Edit|MultiEdit|NotebookEdit) so_recall_write ;;
       esac ;;
   esac
+}
+
+# so_recs KIND < RECORDS: the texts of the D (deny) or R (remind) records from so_command_lessons.
+so_recs() {
+  LC_ALL=C awk -v k="$1" 'BEGIN { RS = "\036" } NR > 1 { sub(/\n+$/, ""); if (substr($0, 1, 1) == k) print substr($0, 3) }'
+}
+# so_remind TEXT: lets the call run and adds TEXT as context; it reaches the model with the result (#12).
+so_remind() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":%s}}\n' "$(so_json_str "$1")"
 }

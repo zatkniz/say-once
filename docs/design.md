@@ -89,7 +89,7 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 
 1. **Session start:** the capture instruction and a count of scoped lessons, printed in SessionStart stdout (#3). No scoped lesson, id or index line. `always` lessons load natively at launch (#5).
 2. **Folder:** native `paths:` loading on a matching Read or Write (#5, #12), which arrives after the call. Before the first Write or Edit in that folder, if `InstructionsLoaded` hasn't reported the lesson loaded yet this session, PreToolUse denies the call once with the lesson. PreToolUse context would also arrive after the call (#12), so only a deny comes before it.
-3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A match is denied with the lesson, before the command runs: once per session for `note` and `warn`, every time for `block`.
+3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A `note` match is denied once per session with the lesson, before the command runs. `warn` and `block` follow Enforcement.
 
 **Expiry** is evaluated at session start and before each guard decision:
 - **date:** `date`;
@@ -123,10 +123,10 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 ## Enforcement
 
-**Escalation:**
+**Escalation** applies to rules that forbid an action: command lessons, and path lessons (a file or folder not to change), at `warn` or `block`. `note` lessons and folder lessons are recalled, not counted (Recall).
 - **Absolute rules:** `level: block` denies from the first attempt.
-- **Everything else:** the first breach gets a reminder with the reason. After that, the call is denied with the reason and the alternative (#10).
-- **Breaches count across sessions** in `state.tsv`.
+- **Everything else:** the first breach runs, with a reminder as PreToolUse context that carries the rule and where it came from; it reaches the model with the result (#12). From the second breach the call is denied with the reason, the alternative (the lesson body) and the source.
+- **Breaches count across sessions**, in `state.tsv` (id, breaches, uses, last) and in the lesson's own frontmatter: `breaches: N`, and at the second breach `level: block` with `escalated: <date>, broken again after a reminder`, so a reader sees why it became a block. Those lessons live in `.say-once/lessons/`, which Claude Code never loads, so the edit reaches no context (#7).
 
 **Deny format:** JSON `permissionDecision: "deny"`. The text is cleaner for the model than exit 2 (#10).
 
