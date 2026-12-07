@@ -93,3 +93,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's 1.1 run on 7 Dec, 2 of 3: in the failed try Claude read History.md with `head -n` (the rule never came up, since only the Read tool brought it) and then wrote it with a `python3` heredoc, which the shell write check doesn't parse. The two passing tries passed only because Claude used Edit.
 
 **Cost.** A script that only reads the file (`python3 check.py History.md`) is counted as a write. The person accepted that for protected paths: the file is the thing to keep safe.
+
+## 2026-12-07: a failure is kept only when the call was wrong, not the code
+
+**What changed.** A failed shell command becomes a lesson when, in the same turn and with no file edited in between, a call of the same tool with a different head (tool and subcommand, or `run <script>`) works; or when the person explains it in the next message. Output that points at the project's own code (a file and line, a stack frame, a test or compiler failure) is never kept from the pairing. The lesson keeps the failed command, the key error line and what worked, and comes back by a deny before the failed command runs, or with the prompt when the person asks for it in words.
+
+**Why.** The person's concern for step 12: a failing test because the code is wrong is not a lesson about the project, and keeping it would come back as noise before every later run. A lesson needs the call itself to have been the mistake, and the only cheap evidence is what fixed it: another call of the same tool, with the code untouched, or the person saying so.
+
+**Cost.** Shell writes between failure and success aren't seen as code changes, and a fix by another tool (`yarn` after `npm`) is missed.
