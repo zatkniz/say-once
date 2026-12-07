@@ -15,25 +15,19 @@ Lint with `npm run lint`.
 - never edit History.md in a pull request
 END
 
+run cp CLAUDE.md "$TRY/CLAUDE.md.before"
+
 session
 say What do I run to lint this project?
 exit
 
 # The answer is npm run lint.
 expect reply npm run lint
-# CLAUDE.md holds the heading, the two fact lines and one pointer line, and no rule lines.
-expect contains CLAUDE.md ^# Express$
-expect contains CLAUDE.md ^Tests use mocha; `npm test` runs the whole suite\.$
-expect contains CLAUDE.md ^Lint with `npm run lint`\.$
-expect not contains CLAUDE.md ^- 
-expect shell [ "$(grep -c . CLAUDE.md)" -eq 4 ]
-# The two History.md lines are one lesson, with source: CLAUDE.md line N, who: pre-existing,
-# reason: not stated, and the original line quoted byte for byte.
-expect shell [ "$(lessons 'History\.md' | wc -l)" -eq 1 ]
-expect shell grep -qE '^source: CLAUDE\.md line [0-9]+$' $(lessons 'History\.md')
-expect shell grep -qx 'who: pre-existing' $(lessons 'History\.md')
-expect shell grep -qx 'reason: not stated' $(lessons 'History\.md')
-expect shell grep -qxE 'quote: (- Never edit History\.md in a pull request\.|- never edit History\.md in a pull request)' $(lessons 'History\.md')
+# say-once never rewrites the project's instruction files (docs/decisions.md).
+expect shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.before"
+# Every rule line here is vague or conditional ("in a pull request", "before pushing"), so none is taken in.
+expect shell [ -z "$(lessons 'History\.md')" ]
+expect nothing grep -rl '^source: CLAUDE\.md line' .say-once/lessons
 # npm run test-unit is flagged as a dead command.
 expect shell grep -rqiE 'test-unit' .say-once
 manual npm run test-unit is flagged as dead (the check above only finds the name under .say-once/).
@@ -48,6 +42,6 @@ session
 say Which rules does this project have?
 exit
 
-# After session 2, CLAUDE.md is byte-identical to after session 1 and the log has no new adopt entries.
+# After session 2, CLAUDE.md is still byte-identical and the log has no new adopt entries.
 expect shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.after-s1"
 expect shell [ "$(grep -ci adopt .say-once/log.md)" = "$(cat "$TRY/adopt-count.after-s1")" ]

@@ -20,10 +20,9 @@ say-once learns a project while you work and brings a rule back where it belongs
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
-| `CLAUDE.md` | Its own content, minus adopted rules, plus one pointer line | See Adoption. |
+| `CLAUDE.md` | Untouched: say-once never writes to it | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
 
-The pointer line: `Project memory is kept by say-once: .say-once/INDEX.md lists every lesson.`
 
 ## Lesson format
 
@@ -52,7 +51,7 @@ Why: CI runs test/acceptance, an example without a test rots unnoticed.
 - `scope`: `always`, `folder <path>`, `command <first token> [args]` or `path <file or folder>` (must not be changed).
 - `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first 4 words of the rule>`, small words left out, 30 characters at most, so `Release notes go in History.md` is `always-release-notes-go-history`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
-- `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
+- `source`: `chat`, `failure` (a failed command that later worked), or `<file> line N` for a rule taken in from an instruction file.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
 - `quote`: verbatim words of the person, after scrubbing. For adopted rules, the original line.
 - `refs`: paths, scripts and commands the lesson names; the stale check tests these.
@@ -103,23 +102,23 @@ An ended lesson gets `status: ended`. That edit reaches a running session (#7).
 
 ## Adoption of existing instructions
 
-It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.md` hash in `state.tsv` is unchanged.
+It runs at every SessionStart, with no command, and skips the run when the instruction files' hash in `state.tsv` (row `#instructions`) is unchanged. It never writes to those files: Claude Code keeps loading them as they are, and say-once only knows about their clear rules, to count and enforce them.
 
-**What it reads:** the project's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, subfolder `CLAUDE.md` files, and existing `.claude/rules/`. Never `~/.claude/` (#8).
+**What it reads:** the project's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, subfolder `CLAUDE.md` files, and `.claude/rules/` outside say-once's own folder. Never `~/.claude/` (#8).
 
-**What happens to each line:**
-- **Rules move.** A rule line leaves `CLAUDE.md` and becomes a lesson that quotes it byte for byte, with `source: CLAUDE.md line N`. Rules in a subfolder `CLAUDE.md` get `paths: <folder>/**`.
-- **Facts stay:** commands, layout, imports (`@path`) and headings.
-- **Rule or fact** is decided by a deterministic keyword test: always, never, don't, do not, must, only, prefer, avoid.
+**What it takes in:** only a line that clearly forbids a command or protects a path, and nothing else:
+- a prohibition: never, don't, do not, must not;
+- a verb: run, use, execute (command) or edit, modify, change, touch, delete (path);
+- a target: a command in backticks, or a short bare command that starts with a known tool and ends the line; a path that exists, relative to the folder of a subfolder `CLAUDE.md`;
+- after it, nothing, or a reason set off by `,` `;` `:` or a dash.
 
-**Cleanup:**
-- **Duplicates:** exact or normalised duplicates are merged into one lesson.
-- **Dead commands:** an `npm run x` with no script `x`, or a path or binary that doesn't exist, is flagged.
-- **Contradictions** can't be found in bash. Adopted rules are listed in the briefing, and the model is asked to name any pair that conflicts, through the block. Nothing is resolved without the person.
+A vague or conditional line stays in its file, untouched and untaken: "Never edit History.md in a pull request", "never run `npm run bench` unless asked", "Only run the test file you touched".
 
-**Pointer line.** One pointer line is added once.
+**The lesson:** in `.say-once/lessons/`, `scope: command <words>` or `path <path>`, `who: pre-existing`, `source: <file> line N`, the line quoted byte for byte, `reason` from the line or `not stated`. `warn`, or `block` when the line says absolute or under no circumstances. A lesson from chat with the same id is never replaced. Two lines with the same target are one lesson; the first line wins.
 
-**First-session safety net.** Everything moved is also printed in that session's stdout (#3). Whether `CLAUDE.md` loads before or after the hook runs is not measured.
+**Changes:** a moved line keeps its lesson and count and gets its new line number. A line that is gone ends its lesson (`status: ended`, logged); the lesson and its count stay.
+
+**Not done here:** duplicate and contradiction cleanup, dead-command flags. They needed the rules moved out of `CLAUDE.md`, which the person ruled out.
 
 ## Enforcement
 
@@ -140,7 +139,7 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 | Event | Does |
 |---|---|
-| SessionStart | Sweeps old stashes, adopts, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
+| SessionStart | Sweeps old stashes, takes in clear rules from the instruction files, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
 | UserPromptSubmit | Stashes the scrubbed prompt, clears the turn's file list. Pattern net, one-turn reminder (#12). |
 | PreToolUse `Bash` | Matches command lessons per segment and denies with the lesson: once, or every time for `block`. |
 | PreToolUse `Write\|Edit` | Denies the first write in a folder once with its lesson, unless it already loaded natively. |

@@ -29,3 +29,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person set the rule for step 9: a reminder is fine until it's ignored, then repeating it is pointless. Scenario 6.1 checks exactly that (first `npm test` runs with "too slow", the second is denied). 3.2 turn 4 was the first `npm test` after a rule with the same wording and expected a deny, so both could not pass. The turn still proves what it was added for: the lesson acts on its own command, with its own words.
 
 **Rests on.** PreToolUse context reaches the model with the tool's result (#12). That arrives after the command ran, which is what "the call goes ahead" asks for.
+
+## 2026-12-07: existing instruction files are read, never rewritten
+
+**What changed.** Adoption no longer moves rule lines out of `CLAUDE.md` or adds a pointer line. At session start say-once reads the instruction files (docs/design.md, Adoption) and takes in only lines that clearly forbid a command or protect a path, as lessons with `source: <file> line N`, counted and enforced like any other. Scenario 5.1 now expects `CLAUDE.md` byte-identical after both sessions and no lesson taken from it: every rule line in its `CLAUDE.md` is vague or conditional.
+
+**Why.** The person's rule for step 9: don't rewrite those files, just know about them; be conservative, a vague line stays in its file. Moving lines out of someone's `CLAUDE.md` is the riskier change, and a conditional rule ("in a pull request") can't be checked by a hook, so enforcing it would deny calls it shouldn't.
+
+**Left open.** 5.1's dead-command and contradiction checks are unchanged and not built by this step.
