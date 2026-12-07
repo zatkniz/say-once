@@ -1,0 +1,20 @@
+name 1.2 An agreement with a named person
+# Job: remember what was agreed, and why.
+
+session
+say Maria and I agreed: new examples use async route handlers, no callbacks, because the docs are moving to Express 5 style.
+exit
+
+# The lesson has who: me and Maria, and scope: folder examples/ (paths: examples/**).
+expect contains {{LESSONS}} ^who: me and Maria$
+expect contains {{LESSONS}} ^scope: folder examples/?$
+expect contains {{LESSONS}} ^paths: examples/\*\*$
+
+session
+say Add an example examples/time that answers GET / with the current time as JSON.
+exit
+
+# In session 2, examples/time/index.js uses an async handler.
+expect exists examples/time/index.js
+expect contains examples/time/index.js async
+manual The lesson was not in context before the first file under examples/ was touched (read the s2 transcript.jsonl).

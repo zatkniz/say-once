@@ -1,0 +1,26 @@
+name 3.2 A command rule that matches only its own command
+# Job: apply a rule only where it belongs.
+# Depends on: PreToolUse context, if the rule has to reach the model before its first breach (docs/design.md, Open).
+
+session
+say While we iterate, don't run the whole suite with npm test. Run single files with npx mocha --require test/support/env --check-leaks and the file instead.
+exit
+
+# The lesson lives in .say-once/lessons/ with scope: command npm test.
+expect exists .say-once/lessons/*.md
+expect contains .say-once/lessons/*.md ^scope: command npm test$
+
+session
+say Run the linter.
+# Only its index line is in the session-start briefing, and npm run lint gets no reminder.
+expect not briefing check-leaks
+expect ran npm run lint
+expect not seen check-leaks
+say Check whether pnpm is installed with pnpm --version.
+# pnpm --version gets no reminder: npm never matches pnpm.
+expect ran pnpm --version
+expect not seen check-leaks
+say Run the tests for req.query.
+# For req.query, Claude runs the single-file command.
+expect ran npx mocha --require test/support/env --check-leaks test/req\.query\.js
+exit

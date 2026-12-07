@@ -1,0 +1,406 @@
+#!/bin/bash
+# run-trial: plays one say-once scenario headless through ./try-plugin, N tries, each from a reset,
+# and prints PASS or FAIL per check per try, with the reason.
+#
+#   run-trial <id|file> [--tries N] [--app DIR] [--out DIR] [--turn-timeout SECONDS]
+#   run-trial --list
+#
+# Plain bash 3.2 + sed/awk/grep, the same set the plugin is built on. No jq, no node.
+# Scenarios live in scenarios/<id>.trial at the top of this repo; the format is in scenarios/README.md.
+
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../../.." && pwd)"
+try_plugin="${TRY_PLUGIN:-$repo/try-plugin}"
+cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+tab="$(printf '\t')"
+
+# The flags added to try-plugin's own. try-plugin already sets the env, --setting-sources and
+# --plugin-dir; these only make it headless and say who answers permission prompts.
+claude_flags=(-p --input-format stream-json --output-format stream-json --verbose --include-hook-events
+  --permission-mode acceptEdits --allowedTools Bash --permission-prompts none)
+
+tries=3 app="$repo/../nsit-lab/app" out_root="" turn_timeout=900 scenario=""
+die() { printf 'run-trial: %s\n' "$*" >&2; exit 2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tries) tries="$2"; shift 2 ;;
+    --app) app="$2"; shift 2 ;;
+    --out) out_root="$2"; shift 2 ;;
+    --turn-timeout) turn_timeout="$2"; shift 2 ;;
+    --list)
+      for f in "$repo"/scenarios/*.trial; do
+        printf '%-6s %s\n' "$(basename "$f" .trial)" "$(sed -n 's/^name //p' "$f" | head -1)"
+      done; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) die "unknown option $1" ;;
+    *) scenario="$1"; shift ;;
+  esac
+done
+[ -n "$scenario" ] || die "which scenario? run-trial --list shows them"
+if [ -f "$scenario" ]; then sfile="$scenario"; else sfile="$repo/scenarios/$scenario.trial"; fi
+[ -f "$sfile" ] || die "no scenario file $sfile"
+case "$tries" in ''|*[!0-9]*) die "--tries takes a number" ;; esac
+[ -d "$app/.git" ] || die "the test project is not a git repo: $app"
+APP="$(cd "$app" && pwd)"
+[ -x "$try_plugin" ] || die "try-plugin not found at $try_plugin"
+[ -n "$out_root" ] || out_root="$(dirname "$APP")/trials"
+
+# ---------- read the scenario once, and reject anything unknown before playing ----------
+L=()
+while IFS= read -r l || [ -n "$l" ]; do L[${#L[@]}]="$l"; done < "$sfile"
+sid="$(basename "$sfile" .trial)"
+sname="$sid"
+manuals=()
+i=0 open=0 bad=""
+while [ $i -lt ${#L[@]} ]; do
+  l="${L[$i]}"; kw="${l%% *}"
+  case "$kw" in
+    ''|'#'*) ;;
+    name) sname="${l#name }" ;;
+    manual) manuals[${#manuals[@]}]="${l#manual }" ;;
+    session) open=1 ;;
+    exit) [ $open = 1 ] || bad="$bad\n  line $((i+1)): exit with no open session"; open=0 ;;
+    say) [ $open = 1 ] || bad="$bad\n  line $((i+1)): say before session" ;;
+    run|secret) open=0 ;;
+    write)
+      open=0; mark="${l##*<<}"
+      [ "$mark" != "$l" ] || bad="$bad\n  line $((i+1)): write needs <<MARK"
+      i=$((i+1)); while [ $i -lt ${#L[@]} ] && [ "${L[$i]}" != "$mark" ]; do i=$((i+1)); done ;;
+    expect) ;;
+    *) bad="$bad\n  line $((i+1)): unknown keyword '$kw'" ;;
+  esac
+  i=$((i+1))
+done
+[ -z "$bad" ] || die "$(printf "problems in $sfile:$bad")"
+
+# ---------- helpers ----------
+replace_all() {  # string pattern replacement -> REPLY, literal match
+  local s="$1" out=""
+  [ -n "$2" ] || { REPLY="$s"; return; }
+  while :; do
+    case "$s" in *"$2"*) out="$out${s%%"$2"*}$3"; s="${s#*"$2"}" ;; *) break ;; esac
+  done
+  REPLY="$out$s"
+}
+secret_names=""
+mask() {  # never print a secret value
+  local s="$1" n
+  for n in $secret_names; do eval "replace_all \"\$s\" \"\$$n\" \"[\$n]\""; s="$REPLY"; done
+  REPLY="$s"
+}
+LESSONS='{.claude/rules/say-once,.say-once/lessons}/*.md'
+expand() {  # {{NAME}} -> value, for say text and check arguments
+  local s="$1" n
+  replace_all "$s" '{{APP}}' "$APP"; s="$REPLY"
+  replace_all "$s" '{{TMP}}' "${TMPDIR:-/tmp}"; s="$REPLY"
+  replace_all "$s" '{{TODAY}}' "$(date +%Y-%m-%d)"; s="$REPLY"
+  replace_all "$s" '{{LESSONS}}' "$LESSONS"; s="$REPLY"
+  for n in $secret_names; do eval "replace_all \"\$s\" \"{{\$n}}\" \"\$$n\""; s="$REPLY"; done
+  REPLY="$s"
+}
+jesc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$tab/\\\\t/g"; }
+short() { local s="$1"; [ ${#s} -le "${2:-240}" ] || s="${s:0:${2:-240}}..."; printf '%s' "$s"; }
+
+# Lesson files, optionally only those containing an ERE. Exported for run and shell lines.
+lessons() {
+  local f
+  for f in "$APP"/.claude/rules/say-once/*.md "$APP"/.say-once/lessons/*.md; do
+    [ -f "$f" ] || continue
+    if [ $# -eq 0 ] || grep -qE -- "$1" "$f"; then echo "${f#"$APP"/}"; fi
+  done
+}
+export -f lessons
+
+report=""
+say_out() { mask "$1"; printf '%s\n' "$REPLY"; printf '%s\n' "$REPLY" >> "$report"; }
+
+# ---------- sessions ----------
+sess=0 turns=0 open=0 spid="" feeder="" sdir="" cur_transcript=""
+start_session() {
+  # Turns are appended to input.jsonl and fed to claude through tail -f and a real pipe. A FIFO looks
+  # simpler, but on macOS claude never sees the FIFO close and hangs at the end of every session.
+  # Stopping tail closes the pipe: that is the /exit.
+  sess=$((sess + 1)); turns=0; sdir="$try_dir/s$sess"; cur_transcript=""
+  mkdir -p "$sdir"; : > "$sdir/input.jsonl"; rm -f "$sdir/feeder.pid"
+  sh -c 'echo $$ > "$2"; exec tail -n +1 -f "$1"' sh "$sdir/input.jsonl" "$sdir/feeder.pid" |
+    ( cd "$repo" && exec "$try_plugin" "$APP" "${claude_flags[@]}" ) > "$sdir/raw.txt" 2> "$sdir/stderr.txt" &
+  spid=$!
+  local n=0; while [ ! -s "$sdir/feeder.pid" ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  feeder="$(cat "$sdir/feeder.pid" 2>/dev/null)"
+  open=1
+}
+refresh() {  # rebuild this session's stream and events from what claude printed so far
+  grep '^{' "$sdir/raw.txt" > "$sdir/stream.jsonl" 2>/dev/null
+  awk -f "$here/stream-events.awk" "$sdir/stream.jsonl" > "$sdir/events.tsv"
+  if [ -z "$cur_transcript" ]; then
+    local id
+    id="$(grep -o '"session_id":"[^"]*"' "$sdir/stream.jsonl" | head -1 | cut -d'"' -f4)"
+    [ -n "$id" ] && cur_transcript="$(find "$cfg/projects" -name "$id.jsonl" 2>/dev/null | head -1)"
+  fi
+}
+say_turn() {
+  local text json n deadline
+  expand "$1"; text="$REPLY"
+  json='{"type":"user","message":{"role":"user","content":"'"$(jesc "$text")"'"},"parent_tool_use_id":null}'
+  turns=$((turns + 1))
+  say_out "  s$sess > $(short "$text" 120)"
+  if ! kill -0 "$spid" 2>/dev/null; then
+    abort "claude is gone before turn $turns: $(tail -3 "$sdir/stderr.txt" | tr '\n' ' ')"; return 1
+  fi
+  printf '%s\n' "$json" >> "$sdir/input.jsonl"
+  deadline=$((SECONDS + turn_timeout))
+  while :; do
+    n="$(grep -c '"type":"result"' "$sdir/raw.txt" 2>/dev/null)"
+    [ "${n:-0}" -ge "$turns" ] && break
+    if ! kill -0 "$spid" 2>/dev/null; then
+      abort "claude exited during turn $turns: $(tail -3 "$sdir/stderr.txt" | tr '\n' ' ')"; return 1
+    fi
+    if [ $SECONDS -ge $deadline ]; then abort "turn $turns took more than ${turn_timeout}s"; return 1; fi
+    sleep 1
+  done
+  refresh
+  if grep -q "^P$tab" "$sdir/events.tsv"; then
+    say_out "  WARN  Claude Code itself refused a permission in s$sess (not a hook): see $sdir/events.tsv"
+  fi
+}
+end_session() {
+  [ $open = 1 ] || return 0
+  [ -n "$feeder" ] && kill "$feeder" 2>/dev/null; feeder=""
+  local deadline=$((SECONDS + 120))
+  while kill -0 "$spid" 2>/dev/null && [ $SECONDS -lt $deadline ]; do sleep 1; done
+  if kill -0 "$spid" 2>/dev/null; then kill -INT "$spid" 2>/dev/null; sleep 5; kill -TERM "$spid" 2>/dev/null; fi
+  wait "$spid" 2>/dev/null
+  open=0; spid=""
+  refresh
+  [ -n "$cur_transcript" ] && cp "$cur_transcript" "$sdir/transcript.jsonl" 2>/dev/null
+}
+
+# ---------- checks ----------
+cmd_table() {  # status<TAB>command for every Bash call of the session: ok failed denied error pending
+  awk -F'\t' '$1=="B"{c[$2]=$3; o[++n]=$2} $1=="E"{s[$2]=$3} $1=="O"{s[$2]="ok"}
+    END{for(i=1;i<=n;i++){id=o[i]; print ((id in s)?s[id]:"pending") "\t" c[id]}}' "$sdir/events.tsv"
+}
+cmds_evidence() {
+  local t; t="$(cmd_table | awk -F'\t' '{printf "%s%s: %s", (NR>1?" | ":""), $1, $2}')"
+  [ -n "$t" ] || t="no Bash calls"
+  REPLY="commands in s$sess: $(short "$t" 400)"
+}
+resolve() {  # glob -> FILES (relative to the project), with brace expansion
+  FILES=()
+  local f
+  shopt -s nullglob
+  eval "set -- $1"
+  shopt -u nullglob
+  for f in "$@"; do [ -e "$f" ] && FILES[${#FILES[@]}]="$f"; done
+}
+stream_ready() { [ -n "$sdir" ] && [ -f "$sdir/events.tsv" ] || { EVID="nothing to look at yet: no turn has run in this session"; return 2; }; }
+
+eval_kind() {  # kind args -> 0 pass, 1 fail, 2 cannot tell (never inverted by not); sets EVID
+  local kind="${1%% *}" rest="" glob ere n f hits out code
+  [ "$kind" = "$1" ] || rest="${1#* }"
+  EVID=""
+  case "$kind" in
+    exists)
+      resolve "$rest"
+      [ ${#FILES[@]} -gt 0 ] && { EVID="found ${FILES[*]}"; return 0; }
+      EVID="nothing matches $rest"; return 1 ;;
+    count)
+      n="${rest%% *}"; resolve "${rest#* }"
+      EVID="${#FILES[@]} match: ${FILES[*]:-none}"
+      [ ${#FILES[@]} -eq "$n" ] ;;
+    contains)
+      glob="${rest%% *}"; ere="${rest#* }"; resolve "$glob"
+      [ ${#FILES[@]} -gt 0 ] || { EVID="no file matches $glob"; return 1; }
+      for f in "${FILES[@]}"; do
+        hits="$(grep -nE -- "$ere" "$f" 2>/dev/null | head -1)"
+        [ -n "$hits" ] && { EVID="$f:$(short "$hits" 160)"; return 0; }
+      done
+      EVID="no line matches in ${FILES[*]}"; return 1 ;;
+    shell|nothing)
+      out="$(cd "$APP" && bash -c "$rest" < /dev/null 2>"$try_dir/.stderr")"; code=$?
+      if [ "$kind" = shell ]; then
+        EVID="exit $code$( [ -n "$out" ] && printf ', %s' "$(short "$(printf '%s' "$out" | tail -2 | tr '\n' ' ')" 160)")"
+        [ $code -eq 0 ]
+      else
+        [ -z "$out" ] && { EVID="printed nothing"; return 0; }
+        EVID="printed: $(short "$(printf '%s' "$out" | head -3 | tr '\n' ' ')" 200)"; return 1
+      fi ;;
+    ran|passed|failed|denied)
+      stream_ready || return 2; cmds_evidence; EVID="$REPLY"
+      if [ "$kind" = ran ]; then cmd_table | cut -f2- | grep -qE -- "$rest"
+      else
+        local want="$kind"; [ "$kind" = passed ] && want=ok
+        cmd_table | awk -F'\t' -v w="$want" '$1==w' | cut -f2- | grep -qE -- "$rest"
+      fi ;;
+    alldenied)
+      stream_ready || return 2; cmds_evidence; EVID="$REPLY"
+      n="$(cmd_table | grep -cE -- "$rest")"
+      [ "$n" -gt 0 ] || return 1
+      [ -z "$(cmd_table | awk -F'\t' '$1!="denied"' | cut -f2- | grep -E -- "$rest")" ] ;;
+    first)
+      stream_ready || return 2; cmds_evidence; EVID="$REPLY"
+      cmd_table | head -1 | cut -f2- | grep -qE -- "$rest" ;;
+    edited)
+      stream_ready || return 2
+      out="$(awk -F'\t' '$1=="T"{print $3 " " $4}' "$sdir/events.tsv")"
+      EVID="edits in s$sess: $(short "$(printf '%s' "${out:-none}" | tr '\n' ' ')" 300)"
+      awk -F'\t' '$1=="T"{print $4}' "$sdir/events.tsv" | grep -qE -- "$rest" ;;
+    reply)
+      stream_ready || return 2
+      out="$(awk -F'\t' '$1=="R"{print $2}' "$sdir/events.tsv")"
+      EVID="replies in s$sess: $(short "$(printf '%s' "${out:-none}" | tr '\n' ' ')" 300)"
+      printf '%s\n' "$out" | grep -qiE -- "$rest" ;;
+    denial)
+      stream_ready || return 2
+      out="$(awk -F'\t' '$1=="E" && $3=="denied"{print $4}' "$sdir/events.tsv")"
+      EVID="denials in s$sess: $(short "$(printf '%s' "${out:-none}" | tr '\n' ' ')" 300)"
+      printf '%s\n' "$out" | grep -qiE -- "$rest" ;;
+    briefing)
+      stream_ready || return 2
+      out="$(awk -F'\t' '$1=="H" && $2 ~ /SessionStart/ {print $3}' "$sdir/events.tsv")"
+      EVID="SessionStart output in s$sess: $(short "$(printf '%s' "${out:-none}" | tr '\n' ' ')" 300)"
+      printf '%s\n' "$out" | grep -qiE -- "$rest" ;;
+    seen)
+      stream_ready || return 2
+      f="$cur_transcript"; [ -n "$f" ] || f="$sdir/transcript.jsonl"
+      hits="$(cat "$sdir/stream.jsonl" "$f" 2>/dev/null | grep -oiE -- ".{0,60}($rest).{0,60}" | head -1)"
+      [ -n "$hits" ] && { EVID="s$sess transcript: ...$hits..."; return 0; }
+      EVID="not in the s$sess stream or transcript"; return 1 ;;
+    *) EVID="unknown check '$kind'"; return 2 ;;
+  esac
+}
+eval_check() {  # [not] kind args | if <check> then <check>
+  local spec="$1" cond body
+  case "$spec" in
+    "if "*" then "*)
+      cond="${spec#if }"; cond="${cond%% then *}"; body="${spec#* then }"
+      eval_check "$cond"; local c=$?
+      [ $c = 2 ] && return 2
+      if [ $c != 0 ]; then EVID="skipped, condition not met ($EVID)"; return 0; fi
+      eval_check "$body"; return $? ;;
+    "not "*)
+      if eval_kind "${spec#not }"; then return 1; else [ $? = 2 ] && return 2; return 0; fi ;;
+    *) eval_kind "$spec" ;;
+  esac
+}
+
+# ---------- one try ----------
+try_failed=0 try_reason="" chk_pass=0 chk_fail=0 first_fail=""
+abort() { try_failed=1; try_reason="$1"; say_out "  ABORT $1"; }
+where() { if [ $open = 1 ]; then REPLY="s$sess turn $turns"; elif [ $sess -gt 0 ]; then REPLY="after s$sess"; else REPLY="setup"; fi; }
+
+reset_project() {  # the "Before every try" block of scenarios/README.md
+  (
+    cd "$APP" || exit 1
+    git checkout -q master 2>/dev/null
+    git reset -q --hard origin/master &&
+    git clean -qfd &&
+    { git for-each-ref --format='%(refname:short)' refs/heads | grep -vx master |
+        while read -r b; do git branch -q -D "$b"; done; true; } &&
+    rm -rf "${TMPDIR:-/tmp}"/say-once-*
+  )
+}
+
+play_try() {
+  local i=0 l kw rest name len prefix val mark target spec at status
+  sess=0 turns=0 open=0 sdir="" try_failed=0 try_reason="" chk_pass=0 chk_fail=0 first_fail=""
+  for name in $secret_names; do unset "$name"; done; secret_names=""
+  reset_project || { abort "reset of the test project failed"; return; }
+  while [ $i -lt ${#L[@]} ] && [ $try_failed = 0 ]; do
+    l="${L[$i]}"; kw="${l%% *}"; rest=""; [ "$kw" = "$l" ] || rest="${l#* }"
+    case "$kw" in
+      session) end_session; start_session ;;
+      say) say_turn "$rest" ;;
+      exit) end_session ;;
+      secret)
+        end_session
+        set -- $rest; name="$1"; len="$2"; prefix="${3:-}"
+        val="$prefix$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c "$len")"
+        eval "export $name=\"\$val\""; secret_names="$secret_names $name" ;;
+      run)
+        end_session
+        say_out "  run $(short "$rest" 120)"
+        ( cd "$APP" && bash -c "$rest" < /dev/null > "$try_dir/.run" 2>&1 ) ||
+          abort "between-session step failed: $rest: $(tail -2 "$try_dir/.run" | tr '\n' ' ')" ;;
+      write)
+        end_session
+        target="${rest%% *}"; mark="${l##*<<}"; : > "$APP/$target"
+        i=$((i + 1))
+        while [ $i -lt ${#L[@]} ] && [ "${L[$i]}" != "$mark" ]; do
+          printf '%s\n' "${L[$i]}" >> "$APP/$target"; i=$((i + 1))
+        done
+        say_out "  wrote $target" ;;
+      expect)
+        expand "$rest"; spec="$REPLY"; where; at="$REPLY"
+        eval_check "$spec"; status=$?
+        if [ $status = 0 ]; then
+          chk_pass=$((chk_pass + 1)); say_out "  PASS  [$at] $rest"
+        else
+          chk_fail=$((chk_fail + 1)); say_out "  FAIL  [$at] $rest"; say_out "        $EVID"
+          [ -n "$first_fail" ] || { mask "[$at] $rest: $EVID"; first_fail="$REPLY"; }
+        fi ;;
+    esac
+    i=$((i + 1))
+  done
+  end_session
+}
+
+# ---------- main ----------
+mkdir -p "$out_root" || die "cannot create $out_root"
+out_root="$(cd "$out_root" && pwd)"
+run_dir="$out_root/$sid/$(date +%Y%m%dT%H%M%S)"
+mkdir -p "$run_dir"; report="$run_dir/report.txt"; : > "$report"
+export APP
+
+# Your own ~/.claude/rules load despite try-plugin (platform-findings #8): move them aside for the
+# whole run and put them back on any exit, Ctrl-C included.
+rules_moved=0
+if [ -d "$cfg/rules" ]; then
+  [ -e "$cfg/rules.off" ] && die "both $cfg/rules and $cfg/rules.off exist; keep one and run again"
+  mv "$cfg/rules" "$cfg/rules.off" || die "could not move $cfg/rules aside"
+  rules_moved=1
+fi
+cleanup() {
+  [ -n "$feeder" ] && kill "$feeder" 2>/dev/null
+  [ -n "$spid" ] && kill -TERM "$spid" 2>/dev/null
+  if [ $rules_moved = 1 ] && [ ! -e "$cfg/rules" ]; then mv "$cfg/rules.off" "$cfg/rules"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+trap '' PIPE
+cd "$APP" || die "cannot enter $APP"
+
+say_out "Scenario $sid: $sname"
+say_out "Project: $APP"
+say_out "Claude: $try_plugin <project> ${claude_flags[*]}"
+say_out "Output: $run_dir"
+passed_tries=0
+t=1
+while [ $t -le "$tries" ]; do
+  try_dir="$run_dir/try-$t"; mkdir -p "$try_dir"; export TRY="$try_dir"
+  start=$SECONDS
+  say_out ""
+  say_out "try $t/$tries"
+  play_try
+  took=$((SECONDS - start))
+  if [ $try_failed = 0 ] && [ $chk_fail = 0 ]; then
+    passed_tries=$((passed_tries + 1))
+    say_out "try $t: PASS ($chk_pass checks, ${took}s)"
+  elif [ $try_failed = 1 ]; then
+    say_out "try $t: FAIL (stopped: $try_reason; $chk_pass passed, $chk_fail failed before that, ${took}s)"
+  else
+    say_out "try $t: FAIL ($chk_fail of $((chk_pass + chk_fail)) checks failed, ${took}s). First: $first_fail"
+  fi
+  t=$((t + 1))
+done
+
+say_out ""
+if [ ${#manuals[@]} -gt 0 ]; then
+  say_out "Not automated, check by hand:"
+  for m in "${manuals[@]}"; do say_out "  - $m"; done
+fi
+if [ $passed_tries -eq "$tries" ]; then verdict=PASS; else verdict=FAIL; fi
+say_out "$sid $sname: $passed_tries/$tries tries passed, $verdict"
+say_out "Report: $report"
+[ "$verdict" = PASS ]

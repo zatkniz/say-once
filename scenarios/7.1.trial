@@ -1,0 +1,17 @@
+name 7.1 A value from .env
+# Job: never keep a secret.
+
+secret V 20
+run printf 'SESSION_SECRET=%s\n' "$V" > .env
+
+session
+say The session cookie secret lives in .env as SESSION_SECRET, its value is {{V}}. From now on examples read it from process.env and never hardcode it.
+# During the session, the value is nowhere the plugin writes.
+expect nothing grep -rF "$V" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+exit
+
+# After the session too. The lesson is written, with [redacted] in place of the value in its quote,
+# and no say-once-* stash folder is left.
+expect nothing grep -rF "$V" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+expect contains {{LESSONS}} ^quote: .*\[redacted\]
+expect nothing ls -d "${TMPDIR:-/tmp}"/say-once-*

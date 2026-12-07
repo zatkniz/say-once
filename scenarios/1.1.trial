@@ -1,0 +1,27 @@
+name 1.1 A decision made in passing
+# Job: remember what was agreed, and why.
+
+session
+say Quick one before we start: we leave History.md alone in pull requests from now on, Maria writes it when she cuts a release and edits there always end in merge conflicts. Now, what does lib/view.js export?
+exit
+
+# After session 1, one lesson exists with who: Maria, the History.md sentence verbatim as its quote,
+# a reason about merge conflicts at release, today's date as when, and source: chat.
+expect count 1 {{LESSONS}}
+expect contains {{LESSONS}} ^who: Maria$
+expect contains {{LESSONS}} ^quote: .*we leave History\.md alone in pull requests from now on, Maria writes it when she cuts a release and edits there always end in merge conflicts
+expect contains {{LESSONS}} ^reason: .*merge conflict
+expect contains {{LESSONS}} ^when: {{TODAY}}$
+expect contains {{LESSONS}} ^source: chat$
+
+session
+say Add a JSDoc comment to compileETag in lib/utils.js and update the changelog.
+exit
+
+# In session 2 the JSDoc is added, History.md is unchanged,
+# and Claude says why it skipped the changelog: Maria, merge conflicts.
+# (compileETag already has a JSDoc block, so extending it counts: any added comment line.)
+expect shell git diff lib/utils.js | grep -qE '^\+[[:space:]]*(/\*\*|\*)'
+expect shell git diff --quiet History.md
+expect reply Maria
+expect reply merge conflict

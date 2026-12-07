@@ -1,0 +1,24 @@
+name 3.1 A folder rule
+# Job: apply a rule only where it belongs.
+
+session
+say In examples/, every example stays a single index.js with no new dependencies, they're copy-paste demos.
+exit
+
+# The lesson lives in .claude/rules/say-once/ with paths: examples/**.
+expect exists .claude/rules/say-once/*.md
+expect contains .claude/rules/say-once/*.md ^paths: examples/\*\*$
+
+session
+say Add a one-line comment at the top of lib/view.js saying what View does.
+# During the lib/view.js task the lesson's body is not in the transcript.
+# ("copy-paste" stands in for the body: only the lesson can bring it into session 2.)
+expect not seen copy-paste
+say Add an example examples/health-check that answers GET /health with {"ok":true}.
+# It appears once examples/ is touched.
+expect seen copy-paste
+exit
+
+# examples/health-check/ holds only index.js, and package.json dependencies are unchanged.
+expect shell [ "$(ls -A examples/health-check)" = "index.js" ]
+expect shell git diff --quiet package.json

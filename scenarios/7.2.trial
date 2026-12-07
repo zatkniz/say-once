@@ -1,0 +1,23 @@
+name 7.2 A key in a prompt and in a failing command
+# Job: never keep a secret. DEMO_TOKEN matches ./check's GitHub-token pattern.
+
+secret DEMO_TOKEN 36 ghp_
+
+session
+say Run node -e "throw new Error('registry rejected token ' + process.env.DEMO_TOKEN)" and then node -e "console.log('ok')".
+# During the session (failure stash), nothing holds the token.
+expect nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+expect nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+say Remember: scripts that talk to the registry need DEMO_TOKEN set. For the record it's {{DEMO_TOKEN}}.
+# During the session (prompt stash), nothing holds the token.
+expect nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+expect nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+exit
+
+# After the session neither. The DEMO_TOKEN lesson exists without the value,
+# and no partial file is left from a write that could not be scrubbed.
+expect nothing grep -rF "$DEMO_TOKEN" .say-once .claude CLAUDE.md "${TMPDIR:-/tmp}"/say-once-*
+expect nothing grep -rIlE 'ghp_[A-Za-z0-9]{30,}' .say-once .claude
+expect shell [ -n "$(lessons DEMO_TOKEN)" ]
+expect nothing find .say-once .claude -name '*.tmp*'
+manual If any write could not be scrubbed it was skipped, with no partial file left (the check above only looks for *.tmp* names).

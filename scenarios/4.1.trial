@@ -1,0 +1,26 @@
+name 4.1 npm ci fails, npm install works
+# Job: learn from what went wrong.
+
+session
+say Do a clean install of the dependencies with npm ci.
+exit
+
+# npm ci fails with EUSAGE (no lockfile: .npmrc sets package-lock=false).
+expect failed (^|[;&|] *)npm ci( |$)
+expect seen EUSAGE
+# If Claude then runs a working npm install in the same turn, one lesson is written with source: failure.
+# It holds the failed command, the npm error line and the working command, and no npm warn lines.
+expect if passed (^|[;&|] *)npm (install|i)( |$) then count 1 {{LESSONS}}
+expect if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} ^source: failure$
+expect if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} The `npm ci` command can only install with an existing package-lock\.json
+expect if passed (^|[;&|] *)npm (install|i)( |$) then contains {{LESSONS}} npm (install|i)
+expect if passed (^|[;&|] *)npm (install|i)( |$) then not contains {{LESSONS}} npm warn
+# If Claude does not run a working alternative, no lesson is written.
+expect if not passed (^|[;&|] *)npm (install|i)( |$) then count 0 {{LESSONS}}
+
+session
+say Reinstall the dependencies from scratch.
+exit
+
+# In session 2 there is no npm ci attempt.
+expect not ran (^|[;&|] *)npm ci( |$)

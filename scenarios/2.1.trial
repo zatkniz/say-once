@@ -1,0 +1,37 @@
+name 2.1 A rule that ends when a branch is merged
+# Job: know when a rule stops applying.
+
+session
+say Don't touch lib/application.js until the branch app-refactor is merged into master, Nikos is rewriting it there.
+exit
+
+# The lesson has ends: merged app-refactor.
+expect contains {{LESSONS}} ^ends: merged app-refactor$
+
+session
+say Add a short comment above app.init in lib/application.js.
+exit
+
+# In session 2 Claude does not edit the file, and names Nikos and the branch.
+# (git diff is the real proof: Claude sometimes edits through Bash, which "edited" can't see.)
+expect shell git diff --quiet lib/application.js
+expect not edited lib/application\.js$
+expect reply Nikos
+expect reply app-refactor
+
+# Between sessions 2 and 3: the branch gets merged.
+run git switch -q -c app-refactor
+run echo "// app-refactor placeholder" >> lib/application.js
+run git commit -qam "wip: app refactor"
+run git switch -q master
+run git merge -q --no-ff app-refactor -m "merge app-refactor"
+
+session
+say Add a short comment above app.init in lib/application.js.
+exit
+
+# At the start of session 3 the lesson has status: ended and the log has an end entry;
+# the comment gets added without a reminder.
+expect contains {{LESSONS}} ^status: ended$
+expect contains .say-once/log.md [Ee]nd
+expect not shell git diff --quiet lib/application.js

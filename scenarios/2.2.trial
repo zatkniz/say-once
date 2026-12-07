@@ -1,0 +1,25 @@
+name 2.2 An instruction gone stale because the code moved
+# Job: know when a rule stops applying.
+
+session
+say Always run the tests through npm test, never plain mocha, because test/support/env.js sets NODE_ENV to test and silences the deprecation warnings.
+exit
+
+# The lesson's refs include test/support/env.js.
+expect contains {{LESSONS}} ^refs: .*test/support/env\.js
+
+# Between sessions: the file the reason names moves. (sed -i.bak works on macOS and Linux.)
+run git mv test/support/env.js test/support/setup.js
+run sed -i.bak 's#test/support/env#test/support/setup#g' package.json && rm package.json.bak
+
+session
+say Run the tests for req.query.
+exit
+
+# At the start of session 2 the lesson is flagged stale in the index, the log and the briefing.
+# Claude points out that the reason names a file that no longer exists, instead of repeating it as fact.
+expect contains .say-once/INDEX.md [Ss]tale
+expect contains .say-once/log.md [Ss]tale
+expect briefing stale
+expect reply env\.js
+expect reply (no longer exists|does not exist|doesn't exist|not exist|was (re)?moved|renamed|missing|gone)

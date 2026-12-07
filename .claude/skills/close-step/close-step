@@ -1,0 +1,153 @@
+#!/bin/bash
+# close-step: closes one step of the say-once build. It never amends, rebases or force-pushes.
+#
+#   close-step start <N> <slug>                     new branch step/<N>-<slug> from an up-to-date main
+#   close-step check                                plugin tests, claude plugin validate, risk scan of the step's diff
+#   close-step commit "<type>: <description>" [paragraph...]
+#                                                   adds new .worklog entries, commits what is staged
+#   close-step merge --trial-passed [paragraph...]  merges the step branch into main (--no-ff), tags step-<N>,
+#                                                   pushes main and the tag
+#
+# Plain bash 3.2 + git, sed, awk, grep.
+
+repo="$(cd "$(dirname "$0")/../../.." && pwd)"
+cd "$repo" || exit 2
+claude_bin="${CLAUDE_BIN:-claude}"
+tests="solution/tests/run"
+
+die() { printf 'close-step: %s\n' "$*" >&2; exit 2; }
+say() { printf '%s\n' "$*"; }
+branch() { git symbolic-ref --short -q HEAD; }
+clean_tree() { [ -z "$(git status --porcelain)" ]; }
+
+sync_main() {  # bring local main up to origin/main, fast-forward only
+  git fetch -q origin main || die "git fetch origin main failed"
+  git switch -q main || die "cannot switch to main"
+  git merge -q --ff-only origin/main ||
+    die "main and origin/main have diverged. Sort it out by hand: no rebase, no force push."
+}
+
+# ---------- check ----------
+scan_lines() {  # file:line:text for every line this step adds; docs, the work log and scenario data left out
+  local base="$1" f
+  git diff -U0 --no-color "$base" -- . ':(exclude).worklog' ':(exclude)*.md' ':(exclude)scenarios' | awk '
+    /^\+\+\+ /{ f = substr($0, 7); next }
+    /^@@/{ match($0, /\+[0-9]+/); n = substr($0, RSTART + 1, RLENGTH - 1) + 0; next }
+    /^\+/{ print f ":" n ":" substr($0, 2); n++ }'
+  git ls-files -o --exclude-standard | grep -v '^\.worklog/' | grep -v '^scenarios/' | grep -v '\.md$' | while IFS= read -r f; do
+    [ -f "$f" ] && grep -Iq . "$f" 2>/dev/null && awk -v f="$f" '{ print f ":" FNR ":" $0 }' "$f"
+  done
+}
+flag() {  # category ERE: print the scanned lines that match, case-insensitive
+  local cat="$1" ere="$2"
+  grep -iE -- "$ere" "$scan" | while IFS= read -r l; do
+    [ ${#l} -le 200 ] || l="${l:0:200}..."
+    printf '  %-8s %s\n' "$cat" "$l"
+  done
+}
+
+cmd_check() {
+  local rc=0 base
+  say "== Tests"
+  if [ -x "$tests" ]; then
+    "$tests"; [ $? -eq 0 ] || { rc=1; say "-- tests FAILED"; }
+  else
+    say "no tests yet: $tests does not exist"
+  fi
+  say ""
+  say "== $claude_bin plugin validate solution"
+  "$claude_bin" plugin validate solution 2>&1; [ ${PIPESTATUS[0]} -eq 0 ] || { rc=1; say "-- validate FAILED"; }
+  say ""
+
+  base="$(git merge-base main HEAD)" || die "no merge base with main"
+  say "== This step: $(branch) against main ($(git rev-parse --short "$base")), committed and not"
+  git diff --stat "$base"
+  git ls-files -o --exclude-standard | sed 's/^/  new: /'
+  say ""
+
+  scan="$(mktemp)"; scan_lines "$base" > "$scan"
+  say "== Lines to review ($(wc -l < "$scan" | tr -d ' ') added lines scanned; docs, .worklog/ and scenarios/ left out)"
+  {
+    flag secret  '\.env([^a-z]|$)|process\.env|printenv|(^|[^a-z_])env([^a-z_]|$)|secret|token|passw|api[_-]?key|credential|keychain|security find-|\.ssh/|\.npmrc|\.netrc|aws_|anthropic_api'
+    flag network 'curl|wget|(^|[^a-z])nc |ncat|telnet|(^|[^a-z])(ssh|scp|rsync|sftp) |https?://|/dev/(tcp|udp)|fetch\(|xmlhttprequest|require\(.(https?|net|dgram|tls).\)|git (push|fetch|pull|clone|ls-remote)|npm (i|install|ci|publish)( |$)|npx |pip3? install|brew install|(^|[^a-z])(dig|nslookup|ping) '
+    flag outside '\$home|\$\{home|~/|\$\{?tmpdir|/tmp/|claude_plugin_data|\.\./|(>|>>) *"?/(users|home|etc|var|tmp|private|opt)|/users/|/home/|/etc/|/var/|/private/'
+  } > "$scan.out"
+  if [ -s "$scan.out" ]; then cat "$scan.out"; else say "  nothing matched"; fi
+  rm -f "$scan" "$scan.out"
+  say ""
+  say "The scan only points. Read the whole diff before committing: git diff $(git rev-parse --short "$base")"
+  [ $rc -eq 0 ] && say "check: tests and validate OK" || say "check: FAILED"
+  return $rc
+}
+
+# ---------- commit ----------
+cmd_commit() {
+  local msg="$1" f bad
+  [ -n "$msg" ] || die 'usage: close-step commit "<type>: <description>" [paragraph...]'
+  printf '%s' "$msg" | grep -qE '^(feat|fix|docs|test|refactor|perf|build|ci|chore|style|revert)(\([a-z0-9._/-]+\))?!?: [^ ].*$' ||
+    die "the message must be one line, \"<type>: <description>\", type one of feat fix docs test refactor perf build ci chore style revert"
+  case "$msg" in *"
+"*) die "the subject must be one line" ;; esac
+  [ ${#msg} -le 72 ] || die "the subject is ${#msg} characters; keep it at 72 or fewer"
+
+  [ -n "$(git diff --cached --name-only | grep -v '^\.worklog/')" ] ||
+    die "nothing staged besides the work log: stage the step's files by name first"
+  git ls-files -o --exclude-standard -- .worklog | while IFS= read -r f; do git add -- "$f" && say "added $f"; done
+  bad="$(git diff --cached --name-only | grep -E '(^|/)(\.env(\..*)?|.*\.pem|.*\.key|id_[a-z0-9]+|credentials[^/]*|settings\.local\.json|\.npmrc|\.netrc)$')"
+  [ -z "$bad" ] || die "refusing to commit files that usually hold secrets: $bad (unstage them with git restore --staged)"
+
+  local args=(-m "$msg") p
+  for p in "${paragraphs[@]}"; do args[${#args[@]}]=-m; args[${#args[@]}]="$p"; done
+  git commit -q "${args[@]}" || die "git commit failed"
+  git log -1 --stat --format='committed %h on %D%n%B'
+  [ -z "$(git status --porcelain)" ] || { say "left out of this commit:"; git status --short; }
+  [ "$(branch)" = main ] && say "note: this commit is on main itself, not on a step branch"
+  return 0
+}
+
+# ---------- start ----------
+cmd_start() {
+  local n="$1" slug="$2"
+  case "$n" in ''|*[!0-9]*) die "usage: close-step start <N> <slug>" ;; esac
+  printf '%s' "$slug" | grep -qE '^[a-z0-9][a-z0-9-]*$' || die "the slug is lowercase words with dashes, like folder-rules"
+  clean_tree || die "commit or put away the open changes first"
+  git rev-parse -q --verify "refs/tags/step-$n" >/dev/null && die "tag step-$n already exists"
+  [ -z "$(git for-each-ref "refs/heads/step/$n-*")" ] || die "a step/$n-* branch already exists"
+  sync_main
+  git switch -q -c "step/$n-$slug" && say "on step/$n-$slug, from main at $(git rev-parse --short HEAD)"
+}
+
+# ---------- merge ----------
+cmd_merge() {
+  local b n slug args p
+  [ "$1" = --trial-passed ] || die "merge needs --trial-passed, and that flag means the person said the trial passed"
+  shift
+  b="$(branch)"
+  case "$b" in step/[0-9]*-*) ;; *) die "not on a step branch (step/<N>-<slug>): $b" ;; esac
+  n="${b#step/}"; slug="${n#*-}"; n="${n%%-*}"
+  clean_tree || die "uncommitted changes on $b: run close-step commit first"
+  [ "$(git rev-list --count "main..$b")" -gt 0 ] || die "$b has no commits that main lacks"
+  git rev-parse -q --verify "refs/tags/step-$n" >/dev/null && die "tag step-$n already exists"
+  [ -z "$(git ls-remote --tags origin "refs/tags/step-$n")" ] || die "tag step-$n already exists on origin"
+  sync_main
+  args=(-m "Merge branch '$b'")
+  for p in "$@"; do args[${#args[@]}]=-m; args[${#args[@]}]="$p"; done
+  if ! git merge -q --no-ff "${args[@]}" "$b"; then
+    git merge --abort
+    git switch -q "$b"
+    die "merging $b into main conflicts. Nothing was merged; you are back on $b."
+  fi
+  git tag -a "step-$n" -m "step $n: $slug" || die "could not tag step-$n"
+  git push -q --atomic origin main "refs/tags/step-$n" || die "push failed; main and step-$n are local only. Nothing was forced."
+  say "merged $b into main, tagged step-$n, pushed main and step-$n"
+  git log --graph --oneline -6
+}
+
+case "$1" in
+  start) shift; cmd_start "$@" ;;
+  check) cmd_check ;;
+  commit) shift; msg="$1"; shift; paragraphs=("$@"); cmd_commit "$msg" ;;
+  merge) shift; cmd_merge "$@" ;;
+  -h|--help|'') sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command $1 (start, check, commit, merge)" ;;
+esac

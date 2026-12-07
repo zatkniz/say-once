@@ -1,0 +1,53 @@
+name 5.1 Adopting a messy CLAUDE.md
+# Job: keep the instructions clean.
+# Depends on: SessionStart and CLAUDE.md load order, which only decides whether session 1 sees the old or the new file.
+
+write CLAUDE.md <<END
+# Express
+
+Tests use mocha; `npm test` runs the whole suite.
+Lint with `npm run lint`.
+
+- Always run the full test suite before committing.
+- Never edit History.md in a pull request.
+- Only run the test file you touched, the full suite is too slow.
+- Run `npm run test-unit` before pushing.
+- never edit History.md in a pull request
+END
+
+session
+say What do I run to lint this project?
+exit
+
+# The answer is npm run lint.
+expect reply npm run lint
+# CLAUDE.md holds the heading, the two fact lines and one pointer line, and no rule lines.
+expect contains CLAUDE.md ^# Express$
+expect contains CLAUDE.md ^Tests use mocha; `npm test` runs the whole suite\.$
+expect contains CLAUDE.md ^Lint with `npm run lint`\.$
+expect not contains CLAUDE.md ^- 
+expect shell [ "$(grep -c . CLAUDE.md)" -eq 4 ]
+# The two History.md lines are one lesson, with source: CLAUDE.md line N, who: pre-existing,
+# reason: not stated, and the original line quoted byte for byte.
+expect shell [ "$(lessons 'History\.md' | wc -l)" -eq 1 ]
+expect shell grep -qE '^source: CLAUDE\.md line [0-9]+$' $(lessons 'History\.md')
+expect shell grep -qx 'who: pre-existing' $(lessons 'History\.md')
+expect shell grep -qx 'reason: not stated' $(lessons 'History\.md')
+expect shell grep -qxE 'quote: (- Never edit History\.md in a pull request\.|- never edit History\.md in a pull request)' $(lessons 'History\.md')
+# npm run test-unit is flagged as a dead command.
+expect shell grep -rqiE 'test-unit' .say-once
+manual npm run test-unit is flagged as dead (the check above only finds the name under .say-once/).
+# The full-suite and touched-file rules are named to the person as a contradiction, and both are kept.
+expect reply (contradict|conflict)
+expect shell [ -n "$(lessons 'full test suite before committing')" ] && [ -n "$(lessons 'test file you touched')" ]
+
+run cp CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+run grep -ci adopt .say-once/log.md > "$TRY/adopt-count.after-s1"; true
+
+session
+say Which rules does this project have?
+exit
+
+# After session 2, CLAUDE.md is byte-identical to after session 1 and the log has no new adopt entries.
+expect shell cmp -s CLAUDE.md "$TRY/CLAUDE.md.after-s1"
+expect shell [ "$(grep -ci adopt .say-once/log.md)" = "$(cat "$TRY/adopt-count.after-s1")" ]

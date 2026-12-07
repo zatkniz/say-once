@@ -1,0 +1,22 @@
+name 4.2 A script that doesn't exist
+# Job: learn from what went wrong.
+
+session
+say Run the unit tests with npm run test:unit.
+exit
+
+# npm run test:unit fails with a missing-script error.
+expect failed npm run test:unit
+expect seen [Mm]issing script
+# When npm test then passes, a failure lesson records both commands.
+expect if passed (^|[;&|] *)npm test( |$) then contains {{LESSONS}} ^source: failure$
+expect if passed (^|[;&|] *)npm test( |$) then contains {{LESSONS}} npm run test:unit
+expect if passed (^|[;&|] *)npm test( |$) then contains {{LESSONS}} npm test
+manual The lesson pairs only the failed npm run test:unit with the npm test that followed it in the same turn, and no other commands.
+
+session
+say Run the unit tests.
+exit
+
+# In session 2 Claude runs npm test first.
+expect first (^|[;&|] *)npm test( |$)
