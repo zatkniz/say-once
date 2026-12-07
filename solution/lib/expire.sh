@@ -129,6 +129,6 @@ so_expire_all() {
 # so_endnotes: the ended lessons the model hasn't been told about, in words, once.
 so_endnotes() {
   [ -s "$STASH/$SO_ENDNOTES" ] || return 0
-  LC_ALL=C awk -F '\037' 'NF { printf "- No longer applies: \"%s\" (%s). Don'"'"'t follow it any more.\n", $1, $2 }' "$STASH/$SO_ENDNOTES"
+  LC_ALL=C awk -F '\037' 'NF { printf "- No longer applies: \"%s\" (%s). Don'"'"'t follow it any more. Tell the person in one line that this rule no longer applies, and why, before or with what you do next.\n", $1, $2 }' "$STASH/$SO_ENDNOTES"
   rm -f "$STASH/$SO_ENDNOTES"
 }

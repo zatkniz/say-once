@@ -123,3 +123,17 @@ Q="Don't touch lib/application.js until Nikos says it's done, he's rewriting it.
 prompt "$Q" >/dev/null
 out=$(stop "$(blk "Don't edit lib/application.js." "$Q" 'path lib/application.js' never)")
 yes_ "uncheckable: Stop says no end can be checked" has "$out" 'no condition say-once can check'
+
+# ---- the model is asked to tell the person, in one line, that the rule ended
+repo
+S=t1; start >/dev/null
+Q="Don't touch lib/application.js until the tag lib-redesign exists, Nikos is rewriting it."
+prompt "$Q" >/dev/null
+stop "$(blk "Don't edit lib/application.js." "$Q" 'path lib/application.js' 'tag lib-redesign')" >/dev/null
+g tag lib-redesign
+out=$(edit lib/application.js)
+yes_ "told: mid-session, asked to tell the person" has "$out" 'Tell the person in one line'
+g tag -d lib-redesign >/dev/null; S=t2; start >/dev/null; prompt "$Q" >/dev/null
+stop "$(blk "Don't edit lib/application.js." "$Q" 'path lib/application.js' 'tag lib-redesign')" >/dev/null
+g tag lib-redesign; S=t3
+yes_ "told: at session start, asked to tell the person" has "$(start)" 'Tell the person in one line'
