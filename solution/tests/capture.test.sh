@@ -50,6 +50,8 @@ no_ "briefing: no folder lesson text" has "$b" 'copy-paste'
 no_ "briefing: no command lesson text" has "$b" 'check-leaks'
 no_ "briefing: no scoped lesson ids" has "$b" 'folder-examples|command-npm-test'
 yes_ "briefing: a lesson is for new work" has "$b" 'applies to new work'
+yes_ "briefing: a rule about running a command is scoped to it" has "$b" 'about running a command .* is `command'
+yes_ "briefing: always only when said" has "$b" 'always`? only when'
 yes_ "briefing: stating a rule is not a task" has "$b" "don't search for or change existing code"
 
 # ---- checks before writing

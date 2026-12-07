@@ -33,10 +33,15 @@ rule: the rule in one line, as an instruction
 reason: why, in the person's words; empty if they gave none
 who: me, or the name of the person they say agreed
 quote: their exact words, copied verbatim, typos included
-scope: where they said it applies: always | folder <path> | command <command and its fixed arguments>; if they didn't say, unsaid
+scope: always | folder <path> | command <words> | unsaid (see below)
 ends: never | date YYYY-MM-DD | merged <branch> | exists <path> | gone <path>
 level: note | warn | block (block only when they say it must never happen)
 </say-once>
+Scope is what the rule is about, so it reaches you only there:
+- A rule about running a command (don't run X, run X with Y, before X do Y) is `command X`: the command's first word and any fixed arguments, like `command npm test` or `command git push`.
+- A rule about files in a folder the person named is `folder <path>`, like `folder test`.
+- `always` only when they say it holds everywhere in the project.
+- Otherwise `unsaid`: say-once picks the scope from the files you touched this turn.
 Don't write the block for a one-off instruction about the task at hand.
 EOF
   [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
