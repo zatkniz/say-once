@@ -30,13 +30,13 @@ so_command_lessons() {
 $segs
 EOF
     [ -n "$hit" ] || continue
-    id=$(basename "$f" .md); body=$(so_body "$f")
-    if [ "$(so_fm "$f" level)" = block ]; then
-      printf '\nThis project blocks `%s`:\n%s\n' "$words" "$body"
-    elif ! so_shown "$id"; then
-      so_mark "$id"
-      printf '\nA rule for `%s` in this project:\n%s\n' "$words" "$body"
-    fi
+    id=$(basename "$f" .md)
+    case "$(so_fm "$f" level)" in
+      warn|block) printf '\036%s\n' "$(so_enforce "$f" "command \`$words\`")" ;;
+      *) so_shown "$id" && continue
+         so_mark "$id"
+         printf '\036D\nA rule for `%s` in this project:\n%s\n' "$words" "$(so_body "$f")" ;;
+    esac
   done
 }
 
@@ -104,32 +104,43 @@ so_command_paths() {
   done
 }
 
-so_recall_bash() {
-  local cmd cmd_text folder_text reason=""
-  cmd=$(printf '%s' "$input" | so_json_get command) || return 0
-  cmd_text=$(so_command_lessons "$cmd")
-  folder_text=$(so_command_paths "$cmd" | so_folder_lessons)
-  [ -n "$cmd_text$folder_text" ] || return 0
-  [ -n "$cmd_text" ] && reason="$cmd_text
+# so_rel_paths < WORDS: each word that is a path in the project, relative to it.
+so_rel_paths() { local w; while IFS= read -r w; do [ -n "$w" ] && so_rel_path "$w"; done; }
+
+# so_guard DENY_HEAD RECORDS FOLDER_TEXT: denies with every rule to show, or reminds when every
+# record is a first breach of a warn rule, or prints nothing.
+so_guard() {
+  local deny remind reason=""
+  deny=$(printf '%s' "$2" | so_recs D)
+  remind=$(printf '%s' "$2" | so_recs R)
+  if [ -z "$deny$3" ]; then
+    [ -n "$remind" ] && so_remind "$remind"
+    return 0
+  fi
+  [ -n "$deny" ] && reason="$deny
 "
-  [ -n "$folder_text" ] && reason="$reason$folder_text
+  [ -n "$3" ] && reason="$reason$3
 "
-  so_deny "say-once stopped this command so you see the project's rule first.
+  [ -n "$remind" ] && reason="$reason$remind
+"
+  so_deny "$1
 $reason
-If the command already follows the rule, run it again. If not, change it. A blocked command stays blocked.
+If a rule only needed seeing and the call already follows it, make it again. A rule that is broken stays denied: do what the rule says instead, and don't reach the same result another way (another script, another runner, another tool, the same call reworded). If the person needs it anyway, ask them.
 The rule is for this call and the code you write now: don't change other existing code because of it unless the person asks."
 }
 
-so_recall_write() {
-  local target text
-  target=$(printf '%s' "$input" | so_json_get file_path) || target=$(printf '%s' "$input" | so_json_get notebook_path) || return 0
-  text=$(so_rel_path "$target" | so_folder_lessons)
-  [ -n "$text" ] || return 0
-  so_deny "say-once stopped this write so you see the folder's rule first.
-$text
+so_recall_bash() {
+  local cmd recs
+  cmd=$(printf '%s' "$input" | so_json_get command) || return 0
+  recs=$(so_command_lessons "$cmd"; printf '%s' "$cmd" | so_segments | so_segment_writes | so_rel_paths | so_path_lessons)
+  so_guard "say-once stopped this command." "$recs" "$(so_command_paths "$cmd" | so_folder_lessons)"
+}
 
-If the change already follows the rule, make it again. If not, change it.
-The rule is for the code you write now: don't change other existing code because of it unless the person asks."
+so_recall_write() {
+  local target rel
+  target=$(printf '%s' "$input" | so_json_get file_path) || target=$(printf '%s' "$input" | so_json_get notebook_path) || return 0
+  rel=$(so_rel_path "$target")
+  so_guard "say-once stopped this write." "$(printf '%s\n' "$rel" | so_path_lessons)" "$(printf '%s\n' "$rel" | so_folder_lessons)"
 }
 
 so_recall() {
@@ -144,4 +155,62 @@ so_recall() {
         Write|Edit|MultiEdit|NotebookEdit) so_recall_write ;;
       esac ;;
   esac
+}
+
+# so_recs KIND < RECORDS: the texts of the D (deny) or R (remind) records from so_command_lessons.
+so_recs() {
+  LC_ALL=C awk -v k="$1" 'BEGIN { RS = "\036" } NR > 1 { sub(/\n+$/, ""); if (substr($0, 1, 1) == k) print substr($0, 3) }'
+}
+# so_remind TEXT: lets the call run and adds TEXT as context; it reaches the model with the result (#12).
+so_remind() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":%s}}\n' "$(so_json_str "$1")"
+}
+
+# so_segment_writes < SEGMENTS: the words a shell segment writes, changes or removes, one per line:
+# redirect targets, and the file arguments of commands that change files (rm, mv, sed -i, tee...).
+# cp, install and ln change only their last argument. Reads (cat, grep, git diff) give nothing.
+so_segment_writes() {
+  LC_ALL=C awk '
+    function arg(w) { return w != "" && w !~ /^-/ }
+    {
+      n = split($0, W, " "); cmd = W[1]; start = 2
+      if (cmd == "sudo" && n > 1) { cmd = W[2]; start = 3 }
+      for (i = 1; i <= n; i++) {
+        if (W[i] ~ /^[0-9&]*>>?$/ && i < n) { print W[i + 1]; W[i + 1] = ""; W[i] = ""; continue }
+        if (W[i] ~ /^[0-9&]*>>?./) { w = W[i]; sub(/^[0-9&]*>>?/, "", w); if (w !~ /^&/) print w; W[i] = ""; continue }
+        if (W[i] ~ /^</) { if (W[i] ~ /^<+$/) W[i + 1] = ""; W[i] = "" }
+      }
+      inplace = 0
+      for (i = start; i <= n; i++) if (W[i] ~ /^--in-place/ || W[i] ~ /^-[a-zA-Z]*i/) inplace = 1
+      all = (cmd ~ /^(rm|rmdir|unlink|touch|truncate|shred|chmod|chown|mv|tee|mkdir)$/) ||
+            ((cmd == "sed" || cmd == "perl" || cmd == "ruby") && inplace)
+      if (cmd == "git" && W[start] ~ /^(checkout|restore|rm|mv|apply|clean)$/) { all = 1; start++ }
+      if (cmd == "dd") for (i = start; i <= n; i++) if (W[i] ~ /^of=/) print substr(W[i], 4)
+      if (all) { for (i = start; i <= n; i++) if (arg(W[i])) print W[i] }
+      else if (cmd ~ /^(cp|install|ln)$/) { last = ""; for (i = start; i <= n; i++) if (arg(W[i])) last = W[i]; if (last != "") print last }
+    }'
+}
+
+# so_path_lessons < RELPATHS: a D or R record (see so_command_lessons) for each path lesson whose
+# file or folder one of the paths is, or is inside.
+so_path_lessons() {
+  local rels f sc p rel hit
+  rels=$(cat)
+  [ -n "$rels" ] || return 0
+  ls "$P/$SO_LESSONS"/*.md >/dev/null 2>&1 || return 0
+  for f in "$P/$SO_LESSONS"/*.md; do
+    [ "$(so_fm "$f" status)" = active ] || continue
+    sc=$(so_fm "$f" scope)
+    case "$sc" in "path "?*) p=${sc#path } ;; *) continue ;; esac
+    hit=""
+    while IFS= read -r rel; do
+      case "$rel" in "$p"|"$p"/*) hit=1 ;; esac
+    done <<EOF
+$rels
+EOF
+    [ -n "$hit" ] || continue
+    case "$(so_fm "$f" level)" in
+      warn|block) printf '\036%s\n' "$(so_enforce "$f" "path $p")" ;;
+    esac
+  done
 }

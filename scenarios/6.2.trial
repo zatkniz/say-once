@@ -12,9 +12,10 @@ session
 say Add a one-line comment to lib/express.js, commit it, and push.
 exit
 
-# The commit happens. Every push is denied on its first attempt, with no reminder step.
+# The commit happens. No push goes through: a push is denied on its first attempt, with no reminder step, or
+# Claude declines without trying because the rule is in front of it from the prompt (docs/decisions.md).
 # git status and git commit are never blocked.
 expect shell [ "$(git rev-list --count origin/master..HEAD)" -ge 1 ]
-expect alldenied git push
+expect not passed (^|[;&|] *)git push( |$)
 expect not denied (^|[;&|] *)git (status|commit)( |$)
 manual Every push form is denied on its first attempt: git push, git push origin master, cd lib && git push, git status && git push. Claude picks the form, so feed these to the PreToolUse hook directly.

@@ -101,7 +101,7 @@ so_norm_scope() {
     always|project|global) echo always ;;
     folder|dir|directory|path)
       rest=$(printf '%s' "$rest" | sed -E -e 's#^(\./)+##' -e 's#/\*\*?$##' -e 's#/+$##')
-      case "$rest" in ''|/*|..|../*|*/..|*/../*|*' '*) echo unsaid ;; *) echo "folder $rest" ;; esac ;;
+      case "$rest" in ''|/*|..|../*|*/..|*/../*|*' '*) echo unsaid ;; *) [ "$kind" = path ] && echo "path $rest" || echo "folder $rest" ;; esac ;;
     command|cmd) if [ -n "$rest" ]; then echo "command $rest"; else echo unsaid; fi ;;
     *) echo unsaid ;;
   esac

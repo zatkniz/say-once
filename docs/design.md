@@ -15,15 +15,14 @@ say-once learns a project while you work and brings a rule back where it belongs
 | Path (in the project) | What | Why there |
 |---|---|---|
 | `.claude/rules/say-once/<id>.md` | Lessons scoped to a folder, or to always | Claude Code loads them natively: `paths:` lessons on a matching read (#5), unscoped ones at launch. Only `paths` is read from frontmatter and the frontmatter is stripped, so the metadata costs no context. |
-| `.say-once/lessons/<id>.md` | Lessons scoped to a command | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
+| `.say-once/lessons/<id>.md` | Lessons scoped to a command or a protected path | Native rules can't scope to a command (#5); these must stay out of context until the command runs, so only the PreToolUse hook reads them. |
 | `.say-once/INDEX.md` | One line per lesson: id, scope, level, status | For the person and the reviewer. Never printed at session start: a scoped lesson reaches context only where it applies, or the index becomes one long `CLAUDE.md`. |
 | `.say-once/log.md` | Append-only: every add, replace, end, adopt, stale flag, retirement proposal | History for the reviewer. Never loaded into context. |
 | `.say-once/health.md` | Append-only: every write the scrubber changed or refused, with what it found (".env value (SESSION_SECRET)", "GitHub token"), never the value | So the person can see a secret was caught without the secret being kept. Never loaded into context. |
 | `.say-once/state.tsv` | Counters: id, breaches, uses, last used; `CLAUDE.md` hash | Kept out of lesson files: editing a loaded lesson re-injects it (#7), so a counter bump must not touch it. Numbers only. |
-| `CLAUDE.md` | Its own content, minus adopted rules, plus one pointer line | See Adoption. |
+| `CLAUDE.md` | Untouched: say-once never writes to it | See Adoption. |
 | `${TMPDIR:-/tmp}/say-once-<session_id>/` | Session stash: your prompts, failed commands | Needed only within a session. Outside the project and outside `CLAUDE_PLUGIN_DATA` (which persists, #1). Scrubbed on write, deleted at SessionEnd, old ones swept at SessionStart. |
 
-The pointer line: `Project memory is kept by say-once: .say-once/INDEX.md lists every lesson.`
 
 ## Lesson format
 
@@ -49,10 +48,10 @@ Every new example in `examples/<name>/` gets a matching `test/acceptance/<name>.
 Why: CI runs test/acceptance, an example without a test rots unnoticed.
 ```
 
-- `scope`: `always`, `folder <path>` or `command <first token> [args]`.
+- `scope`: `always`, `folder <path>`, `command <first token> [args]` or `path <file or folder>` (must not be changed).
 - `id`, the file name: built from the scope, not phrased by the model, so no rule text leaks into a file name or the index: `folder-<path>`, `command-<words>`, and `always-<first 4 words of the rule>`, small words left out, 30 characters at most, so `Release notes go in History.md` is `always-release-notes-go-history`.
 - `level`: `note`, `warn`, `block`. `block` denies from the start; `warn` escalates (see Enforcement).
-- `source`: `chat`, `failure` (a failed command that later worked), or `CLAUDE.md line N` for adopted rules.
+- `source`: `chat`, `failure` (a failed command that later worked), or `<file> line N` for a rule taken in from an instruction file.
 - `who`, `reason`: what was said. For adopted rules `who: pre-existing` and, if the line gave none, `reason: not stated`. Never filled in by a model or a hook.
 - `quote`: verbatim words of the person, after scrubbing. For adopted rules, the original line.
 - `refs`: paths, scripts and commands the lesson names; the stale check tests these.
@@ -85,11 +84,13 @@ The Stop hook takes it from `last_assistant_message`, which is complete (#9); th
 
 **Same subject replaces.** The subject key is `scope` (kind plus folder or command token). A new lesson with an existing key overwrites that file in place, which reaches a running session as a change reminder (#7), and the log keeps the old text. Subjects that can't be keyed this way are left to the model through the block.
 
-## Recall: three channels
+## Recall: five channels
 
 1. **Session start:** the capture instruction and a count of scoped lessons, printed in SessionStart stdout (#3). No scoped lesson, id or index line. `always` lessons load natively at launch (#5).
 2. **Folder:** native `paths:` loading on a matching Read or Write (#5, #12), which arrives after the call. Before the first Write or Edit in that folder, if `InstructionsLoaded` hasn't reported the lesson loaded yet this session, PreToolUse denies the call once with the lesson. PreToolUse context would also arrive after the call (#12), so only a deny comes before it.
-3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A match is denied with the lesson, before the command runs: once per session for `note` and `warn`, every time for `block`.
+3. **Command:** PreToolUse on Bash splits the command into segments on `;`, `&&`, `||`, `|`, `&` and newlines, outside quotes. It strips leading `VAR=value`, then matches the scope's words as a prefix, so `npm` never matches `pnpm` and `npm test` never matches `npm run lint`. The model wraps commands in pipes and redirects (#10), so matching is per segment, never on the whole string. A `note` match is denied once per session with the lesson, before the command runs. `warn` and `block` follow Enforcement.
+4. **Protected path:** a `path` lesson is checked before every Write, Edit, MultiEdit or NotebookEdit whose file is that path or inside it, and before every shell segment that changes it: a redirect target, the file arguments of rm, rmdir, unlink, touch, truncate, shred, chmod, chown, mv, mkdir, tee, sed/perl/ruby in place, git checkout/restore/rm/mv/apply/clean, dd `of=`, and the last argument of cp, install and ln. Reads (cat, grep, git diff, a cp from it) are not breaches. It follows Enforcement.
+5. **Asked in words:** UserPromptSubmit adds an active `block` command rule to that turn's context when the prompt asks for its command in words: every word of the command except the tool (`publish` in `npm publish`, `push` and `force` in `git push --force`) starts a word of the prompt, and a one-word command appears itself. Only block rules and the commands they name, so context stays small. It is not a breach and counts nothing.
 
 **Expiry** is evaluated at session start and before each guard decision:
 - **date:** `date`;
@@ -103,30 +104,30 @@ An ended lesson gets `status: ended`. That edit reaches a running session (#7).
 
 ## Adoption of existing instructions
 
-It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.md` hash in `state.tsv` is unchanged.
+It runs at every SessionStart, with no command, and skips the run when the instruction files' hash in `state.tsv` (row `#instructions`) is unchanged. It never writes to those files: Claude Code keeps loading them as they are, and say-once only knows about their clear rules, to count and enforce them.
 
-**What it reads:** the project's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, subfolder `CLAUDE.md` files, and existing `.claude/rules/`. Never `~/.claude/` (#8).
+**What it reads:** the project's `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, subfolder `CLAUDE.md` files, and `.claude/rules/` outside say-once's own folder. Never `~/.claude/` (#8).
 
-**What happens to each line:**
-- **Rules move.** A rule line leaves `CLAUDE.md` and becomes a lesson that quotes it byte for byte, with `source: CLAUDE.md line N`. Rules in a subfolder `CLAUDE.md` get `paths: <folder>/**`.
-- **Facts stay:** commands, layout, imports (`@path`) and headings.
-- **Rule or fact** is decided by a deterministic keyword test: always, never, don't, do not, must, only, prefer, avoid.
+**What it takes in:** only a line that clearly forbids a command or protects a path, and nothing else:
+- a prohibition: never, don't, do not, must not;
+- a verb: run, use, execute (command) or edit, modify, change, touch, delete (path);
+- a target: a command in backticks, or a short bare command that starts with a known tool and ends the line; a path that exists, relative to the folder of a subfolder `CLAUDE.md`;
+- after it, nothing, or a reason set off by `,` `;` `:` or a dash. A place that only says where (from this repo, in this project, here) may come first; a condition (unless, until, except, only, when, in a pull request) keeps the line out.
 
-**Cleanup:**
-- **Duplicates:** exact or normalised duplicates are merged into one lesson.
-- **Dead commands:** an `npm run x` with no script `x`, or a path or binary that doesn't exist, is flagged.
-- **Contradictions** can't be found in bash. Adopted rules are listed in the briefing, and the model is asked to name any pair that conflicts, through the block. Nothing is resolved without the person.
+A vague or conditional line stays in its file, untouched and untaken: "Never edit History.md in a pull request", "never run `npm run bench` unless asked", "Only run the test file you touched".
 
-**Pointer line.** One pointer line is added once.
+**The lesson:** in `.say-once/lessons/`, `scope: command <words>` or `path <path>`, `who: pre-existing`, `source: <file> line N`, the line quoted byte for byte, `reason` from the line or `not stated`. `warn`, or `block` when the line says absolute or under no circumstances. A lesson from chat with the same id is never replaced. Two lines with the same target are one lesson; the first line wins.
 
-**First-session safety net.** Everything moved is also printed in that session's stdout (#3). Whether `CLAUDE.md` loads before or after the hook runs is not measured.
+**Changes:** a moved line keeps its lesson and count and gets its new line number. A line that is gone ends its lesson (`status: ended`, logged); the lesson and its count stay.
+
+**Not done here:** duplicate and contradiction cleanup, dead-command flags. They needed the rules moved out of `CLAUDE.md`, which the person ruled out.
 
 ## Enforcement
 
-**Escalation:**
+**Escalation** applies to rules that forbid an action: command lessons, and path lessons (a file or folder not to change), at `warn` or `block`. `note` lessons and folder lessons are recalled, not counted (Recall).
 - **Absolute rules:** `level: block` denies from the first attempt.
-- **Everything else:** the first breach gets a reminder with the reason. After that, the call is denied with the reason and the alternative (#10).
-- **Breaches count across sessions** in `state.tsv`.
+- **Everything else:** the first breach runs, with a reminder as PreToolUse context that carries the rule and where it came from; it reaches the model with the result (#12). From the second breach the call is denied with the reason, the alternative (the lesson body) and the source.
+- **Breaches count across sessions**, in `state.tsv` (id, breaches, uses, last) and in the lesson's own frontmatter: `breaches: N`, and at the second breach `level: block` with `escalated: <date>, broken again after a reminder`, so a reader sees why it became a block. Those lessons live in `.say-once/lessons/`, which Claude Code never loads, so the edit reaches no context (#7).
 
 **Deny format:** JSON `permissionDecision: "deny"`. The text is cleaner for the model than exit 2 (#10).
 
@@ -140,7 +141,7 @@ It runs at every SessionStart, with no command. It skips the run if the `CLAUDE.
 
 | Event | Does |
 |---|---|
-| SessionStart | Sweeps old stashes, adopts, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
+| SessionStart | Sweeps old stashes, takes in clear rules from the instruction files, checks expiry and staleness, prints the briefing with no scoped lessons in it. Re-prints the capture instruction after compaction. |
 | UserPromptSubmit | Stashes the scrubbed prompt, clears the turn's file list. Pattern net, one-turn reminder (#12). |
 | PreToolUse `Bash` | Matches command lessons per segment and denies with the lesson: once, or every time for `block`. |
 | PreToolUse `Write\|Edit` | Denies the first write in a folder once with its lesson, unless it already loaded natively. |

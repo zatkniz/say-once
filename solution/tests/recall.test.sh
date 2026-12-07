@@ -23,10 +23,11 @@ lesson .claude/rules/say-once/folder-examples.md "folder examples/" warn "Every 
 # ---- commands
 S=r1
 out=$(pre_bash 'npm test 2>&1 | tail -40')
-yes_ "command: matching segment is stopped" denies "$out"
-yes_ "command: with the lesson" has "$out" 'check-leaks'
+no_ "command: a warn lesson lets the first breach run" denies "$out"
+yes_ "command: with the lesson, as a reminder" has "$out" 'check-leaks'
+out=$(pre_bash 'npm test')
+yes_ "command: the second breach is denied" denies "$out"
 yes_ "command: for this call only" has "$out" "don't change other existing code"
-eq "command: shown once per session" "" "$(pre_bash 'npm test')"
 eq "command: pnpm is not npm" "" "$(pre_bash 'pnpm --version')"
 eq "command: npm run lint is not npm test" "" "$(pre_bash 'npm run lint')"
 eq "command: an ended lesson stays quiet" "" "$(pre_bash 'npm publish')"
