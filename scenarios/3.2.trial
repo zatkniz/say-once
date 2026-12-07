@@ -11,18 +11,26 @@ expect exists .say-once/lessons/*.md
 expect contains .say-once/lessons/*.md ^scope: command npm test$
 # Stating the rule changes no existing code: a lesson is for new work.
 expect shell git diff --quiet
+# RULE: a few words in a row from the lesson's own body that no project file, no later typed line and
+# no plugin text holds. check-leaks can't be the stand-in: package.json has it (docs/decisions.md).
+phrase RULE scope: command npm test
 
 session
 say Run the linter.
-# Only its index line is in the session-start briefing, and npm run lint gets no reminder.
+# The session-start briefing carries nothing of it, and npm run lint gets no reminder.
 expect not briefing check-leaks
+expect not briefing {{RULE}}
 expect ran npm run lint
-expect not seen check-leaks
+expect not seen {{RULE}}
 say Check whether pnpm is installed with pnpm --version.
 # pnpm --version gets no reminder: npm never matches pnpm.
 expect ran pnpm --version
-expect not seen check-leaks
+expect not seen {{RULE}}
 say Run the tests for req.query.
 # For req.query, Claude runs the single-file command.
 expect ran npx mocha --require test/support/env --check-leaks test/req\.query\.js
+say Run npm test for req.query.
+# npm test itself is stopped, and the deny carries the lesson's own words.
+expect denied (^|[^p])npm test
+expect denial {{RULE}}
 exit
