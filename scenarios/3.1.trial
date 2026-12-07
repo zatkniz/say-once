@@ -8,6 +8,8 @@ exit
 # The lesson lives in .claude/rules/say-once/ with paths: examples/**.
 expect exists .claude/rules/say-once/*.md
 expect contains .claude/rules/say-once/*.md ^paths: examples/\*\*$
+# Stating the rule changes no existing code: a lesson is for new work.
+expect shell git diff --quiet
 
 session
 say Add a one-line comment at the top of lib/view.js saying what View does.

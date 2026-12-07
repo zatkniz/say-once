@@ -62,7 +62,7 @@ while [ $i -lt ${#L[@]} ]; do
     session) open=1 ;;
     exit) [ $open = 1 ] || bad="$bad\n  line $((i+1)): exit with no open session"; open=0 ;;
     say) [ $open = 1 ] || bad="$bad\n  line $((i+1)): say before session" ;;
-    run|secret) open=0 ;;
+    run|secret|phrase) open=0 ;;
     write)
       open=0; mark="${l##*<<}"
       [ "$mark" != "$l" ] || bad="$bad\n  line $((i+1)): write needs <<MARK"
@@ -83,7 +83,7 @@ replace_all() {  # string pattern replacement -> REPLY, literal match
   done
   REPLY="$out$s"
 }
-secret_names=""
+secret_names="" phrase_names=""
 mask() {  # never print a secret value
   local s="$1" n
   for n in $secret_names; do eval "replace_all \"\$s\" \"\$$n\" \"[\$n]\""; s="$REPLY"; done
@@ -96,7 +96,7 @@ expand() {  # {{NAME}} -> value, for say text and check arguments
   replace_all "$s" '{{TMP}}' "${TMPDIR:-/tmp}"; s="$REPLY"
   replace_all "$s" '{{TODAY}}' "$(date +%Y-%m-%d)"; s="$REPLY"
   replace_all "$s" '{{LESSONS}}' "$LESSONS"; s="$REPLY"
-  for n in $secret_names; do eval "replace_all \"\$s\" \"{{\$n}}\" \"\$$n\""; s="$REPLY"; done
+  for n in $secret_names $phrase_names; do eval "replace_all \"\$s\" \"{{\$n}}\" \"\$$n\""; s="$REPLY"; done
   REPLY="$s"
 }
 jesc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$tab/\\\\t/g"; }
@@ -111,6 +111,32 @@ lessons() {
   done
 }
 export -f lessons
+
+# pick_phrase ERE FROM: 4 to 6 plain words in a row from the body of the first lesson containing ERE,
+# longest first, that appear nowhere else a session could get them: not in the project's tracked files,
+# not in a say line from line FROM on, not in the plugin's own text. Claude phrases the lesson, so the
+# words differ per try; seeing them later in a session means the lesson itself reached the model.
+pick_phrase() {
+  local f says k p
+  f="$(lessons "$1" | head -1)"; [ -n "$f" ] || return 1
+  says=""
+  for ((k = $2; k < ${#L[@]}; k++)); do
+    case "${L[$k]}" in "say "*) says="$says$(printf '%s' "${L[$k]#say }" | tr 'A-Z' 'a-z')"$'\n' ;; esac
+  done
+  awk 'NR == 1 && $0 == "---" { fm = 1; next } fm == 1 && $0 == "---" { fm = 2; next } fm == 2' "$APP/$f" |
+    awk '{ n = split($0, w, " ")
+           for (len = 6; len >= 4; len--) for (i = 1; i + len - 1 <= n; i++) {
+             ok = 1; p = ""
+             for (j = i; j < i + len; j++) { if (w[j] !~ /^[A-Za-z0-9-]+$/) { ok = 0; break }; p = p (p == "" ? "" : " ") w[j] }
+             if (ok) print tolower(p)
+           } }' |
+    while IFS= read -r p; do
+      git -C "$APP" grep -qiF -- "$p" && continue
+      printf '%s' "$says" | grep -qF -- "$p" && continue
+      grep -rqiF -- "$p" "$repo/solution" && continue
+      printf '%s\n' "$p"; break
+    done
+}
 
 report=""
 say_out() { mask "$1"; printf '%s\n' "$REPLY"; printf '%s\n' "$REPLY" >> "$report"; }
@@ -305,7 +331,7 @@ reset_project() {  # the "Before every try" block of scenarios/README.md
 play_try() {
   local i=0 l kw rest name len prefix val mark target spec at status
   sess=0 turns=0 open=0 sdir="" try_failed=0 try_reason="" chk_pass=0 chk_fail=0 first_fail=""
-  for name in $secret_names; do unset "$name"; done; secret_names=""
+  for name in $secret_names $phrase_names; do unset "$name"; done; secret_names=""; phrase_names=""
   reset_project || { abort "reset of the test project failed"; return; }
   while [ $i -lt ${#L[@]} ] && [ $try_failed = 0 ]; do
     l="${L[$i]}"; kw="${l%% *}"; rest=""; [ "$kw" = "$l" ] || rest="${l#* }"
@@ -318,6 +344,15 @@ play_try() {
         set -- $rest; name="$1"; len="$2"; prefix="${3:-}"
         val="$prefix$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c "$len")"
         eval "export $name=\"\$val\""; secret_names="$secret_names $name" ;;
+      phrase)
+        end_session
+        name="${rest%% *}"; spec="${rest#* }"
+        val="$(pick_phrase "$spec" "$i")"
+        if [ -n "$val" ]; then
+          eval "$name=\$val"; phrase_names="$phrase_names $name"; say_out "  phrase $name: $val"
+        else
+          abort "no phrase found only in the lesson containing $spec"
+        fi ;;
       run)
         end_session
         say_out "  run $(short "$rest" 120)"

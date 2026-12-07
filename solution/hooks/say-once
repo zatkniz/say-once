@@ -1,0 +1,89 @@
+#!/bin/bash
+# say-once: every hook event comes through here.   say-once <Event> < hook JSON
+# Paths that block fail open (no output, exit 0). Paths that write fail closed (nothing written).
+SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 0
+. "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/scope.sh" &&
+  . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/recall.sh" || exit 0
+
+event=$1
+input=$(cat) || exit 0
+P=${CLAUDE_PROJECT_DIR:-$PWD}
+P=${P%/}
+sid=$(printf '%s' "$input" | so_json_get session_id | LC_ALL=C tr -cd 'A-Za-z0-9_-')
+[ -n "$sid" ] || exit 0
+STASH=${TMPDIR:-/tmp}
+STASH="${STASH%/}/say-once-$sid"
+
+# so_rel PATH: PATH relative to the project, or nothing when it is outside.
+so_rel() {
+  case "$1" in "$P"/*) printf '%s' "${1#"$P"/}" ;; /*) ;; *) printf '%s' "${1#./}" ;; esac
+}
+
+briefing() {
+  local n_scoped
+  n_scoped=$(so_all_lessons | grep -c -v "/$SO_RULES/always-")
+  cat <<'EOF'
+say-once keeps this project's memory. Lessons for the whole project load at session start. Lessons for a folder load when you read or edit a file there; lessons for a command arrive just before you run it.
+
+A lesson applies to new work: the code you write and the commands you run from now on. When the person only states a rule, acknowledge it and record it; don't search for or change existing code to follow it unless they ask.
+
+When the person corrects you, sets a rule or a preference, or tells you about an agreement, end your final reply (after your last tool call) with this block, and nothing after it:
+<say-once>
+rule: the rule in one line, as an instruction
+reason: why, in the person's words; empty if they gave none
+who: me, or the name of the person they say agreed
+quote: their exact words, copied verbatim, typos included
+scope: always | folder <path> | command <words> | unsaid (see below)
+ends: never | date YYYY-MM-DD | merged <branch> | exists <path> | gone <path>
+level: note | warn | block (block only when they say it must never happen)
+</say-once>
+Scope is what the rule is about, so it reaches you only there:
+- A rule about running a command (don't run X, run X with Y, before X do Y) is `command X`: the command's first word and any fixed arguments, like `command npm test` or `command git push`.
+- A rule about files in a folder the person named is `folder <path>`, like `folder test`.
+- `always` only when they say it holds everywhere in the project.
+- Otherwise `unsaid`: say-once picks the scope from the files you touched this turn.
+Don't write the block for a one-off instruction about the task at hand.
+EOF
+  [ "$n_scoped" -gt 0 ] && echo "$n_scoped lessons are scoped to a folder or a command and will appear there."
+}
+
+case "$event" in
+  SessionStart)
+    find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'say-once-*' -mtime +1 -exec rm -rf {} + 2>/dev/null
+    mkdir -p "$STASH" && : >> "$STASH/prompts" && : >> "$STASH/touched"
+    briefing
+    ;;
+  UserPromptSubmit)
+    prompt=$(printf '%s' "$input" | so_json_get prompt) || exit 0
+    prompt=$(printf '%s\n' "$prompt" | so_scrub "$P") || exit 0
+    mkdir -p "$STASH" || exit 0
+    printf '%s\n' "$prompt" | so_norm_text | tr '\n' ' ' >> "$STASH/prompts" && echo >> "$STASH/prompts"
+    : > "$STASH/touched"
+    # the second net: a prompt that sounds like a rule gets a one-turn reminder
+    if printf '%s' "$prompt" | LC_ALL=C grep -qiE "(^|[^a-z])(don'?t|don’t|do not|never|always|from now on|instead|until|agreed|must|stop doing)([^a-z]|$)"; then
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' \
+        "$(so_json_str "say-once: this message may set a rule. If it does, it applies to new work: don't search for or change existing code to follow it unless the person asks for that too. Do what else the message asks, then end your final reply with the <say-once> block from the session briefing.")"
+    fi
+    ;;
+  PostToolUse)
+    f=$(printf '%s' "$input" | so_json_get file_path) || f=$(printf '%s' "$input" | so_json_get notebook_path) || exit 0
+    f=$(so_rel "$f"); [ -n "$f" ] || exit 0
+    mkdir -p "$STASH" && printf '%s\n' "$f" | so_scrub "$P" >> "$STASH/touched"
+    ;;
+  Stop)
+    [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
+    msg=$(printf '%s' "$input" | so_json_get last_assistant_message) || exit 0
+    case "$msg" in *"<say-once>"*) ;; *) exit 0 ;; esac
+    notes=$(so_capture "$msg")
+    [ -n "$notes" ] || exit 0
+    text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '{ printf "%s\"%s\" applies to %s", (NR > 1 ? "; " : ""), $2, $1 }')
+    printf '{"decision":"block","reason":%s}\n' "$(so_json_str "say-once saved a lesson without a scope from the person, so it picked one from the files touched this turn: $text. Tell the person in one short line which scope it got, and that they can name another. Write no <say-once> block now.")"
+    ;;
+  SessionEnd)
+    rm -rf "$STASH"
+    ;;
+  InstructionsLoaded|PreToolUse)
+    so_recall "$event"
+    ;;
+esac
+exit 0

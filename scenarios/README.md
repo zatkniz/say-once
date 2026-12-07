@@ -36,6 +36,7 @@ One instruction per line, played top to bottom. Blank lines and `#` lines are fo
 | `run <shell>` | A step between sessions, run in the project. A failure stops the try. |
 | `write <path> <<MARK` ... `MARK` | Writes the lines in between to a file in the project. |
 | `secret <NAME> <length> [prefix]` | A fresh random value per try, exported to Claude and to shell steps, typed with `{{NAME}}`. The report shows `[NAME]`, never the value. |
+| `phrase <NAME> <ERE>` | A step between sessions: 4 to 6 words in a row from the body of the first lesson containing ERE, longest first, that appear in no tracked project file, no later `say` line and no plugin file. Checked with `{{NAME}}` in `seen`, `denial` and `briefing`, so a check can tell the lesson reaching Claude from Claude reading the project. No such words: the try stops. |
 | `expect <check>` | Checked right there: after a `say` it runs mid-session, after `exit` after the session. |
 | `manual <text>` | Something no script can judge. Listed at the end, not scored. |
 
