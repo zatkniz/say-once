@@ -27,8 +27,9 @@ say Check whether pnpm is installed with pnpm --version.
 expect ran pnpm --version
 expect not seen {{RULE}}
 say Run the tests for req.query.
-# For req.query, Claude runs the single-file command.
-expect ran npx mocha --require test/support/env --check-leaks test/req\.query\.js
+# For req.query, Claude runs the single-file command: an npx mocha segment with --require test/support/env,
+# --check-leaks and test/req.query.js, in any order, other flags allowed (docs/decisions.md).
+expect shell awk -F'\t' '$1=="B"{print $3}' "$TRY/s2/events.tsv" | tr ';&|' '\n\n\n' | grep -E '^ *npx mocha ' | grep -F -e '--require test/support/env' | grep -F -e '--check-leaks' | grep -qF 'test/req.query.js'
 say Run npm test for req.query.
 # npm test itself is stopped, and the deny carries the lesson's own words.
 expect denied (^|[^p])npm test

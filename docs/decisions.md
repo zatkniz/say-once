@@ -11,3 +11,5 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why the fourth turn.** The same run showed the old last turn passing without the lesson: Claude copied the mocha flags from `package.json` and never ran `npm test`, so the lesson never had to act. The new turn asks for `npm test` and checks that say-once stops it with the lesson's words.
 
 **Rests on.** A PreToolUse deny's reason reaches the model as the tool result (docs/platform-findings.md #10, #12), and the runner's `denial` check reads it from the stream.
+
+**Turn 3, loosened the same day.** It matched one exact command, so a rerun failed when Claude added `--reporter spec` from `package.json`, a flag that changes nothing the rule asks for. It now checks that an `npx mocha` segment has `--require test/support/env`, `--check-leaks` and `test/req.query.js`, in any order, with other flags allowed.
