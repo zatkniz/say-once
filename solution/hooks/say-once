@@ -55,7 +55,7 @@ EOF
   [ -n "$notes" ] && printf '\nLessons that ended since last time; their files stay for the record:\n%s\n' "$notes"
   if [ -n "$audit$retire" ]; then
     printf '\nsay-once checked this project'"'"'s instruction files and lessons and proposes these edits. It changes nothing until the person accepts:\n%s\n' "$(printf '%s\n%s' "$audit" "$retire" | grep .)"
-    printf 'Tell the person about them early, briefly, grouped, with the numbers: lines that repeat, lines that may contradict each other (both stay until they choose), commands or paths that no longer exist, rules in a folder they don'"'"'t belong to, a long file, lessons unused for a long time with their history. They answer by number, in chat or with /say-once:tidy. When they accept or reject one in chat, end your reply with <say-once-tidy>apply N</say-once-tidy> or <say-once-tidy>reject N</say-once-tidy> and edit nothing yourself: say-once makes the edit. These are named once; don'"'"'t bring them up again unasked.\n'
+    printf 'Tell the person about them early, briefly, grouped, with the numbers: lines that repeat, lines that may contradict each other (both stay until they choose), commands or paths that no longer exist, rules in a folder they don'"'"'t belong to, a long file, lessons unused for a long time with their history. They answer by number, in chat or with /say-once:tidy. When they answer in chat, end your reply with <say-once-tidy>apply N M ...</say-once-tidy> or <say-once-tidy>reject N ...</say-once-tidy> and edit nothing yourself: say-once makes the edit. A plain yes, or apply all, means every number you listed. For a contradiction ask which line to keep, then write apply N keep <line number>: only the other line is removed. These are named once; don'"'"'t bring them up again unasked.\n'
   fi
   [ -n "$stale" ] && printf '\nsay-once found stale lessons: a path or script they name is gone.\n%s\n' "$stale"
   return 0
@@ -116,7 +116,16 @@ Tell the person in one line what say-once did. Write no <say-once-tidy> block no
     esac
     case "$msg" in *"<say-once>"*) ;; *) exit 0 ;; esac
     # the follow-up turn this hook asked for: only answers (blocks with replaces:), and never a new ask
-    if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ]; then so_capture "$msg" active >/dev/null; exit 0; fi
+    if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ]; then
+      # a correction of an instruction-file line: the file still says the opposite, so the proposal
+      # to replace it is put to the person now. Said once; the follow-up writes no block, so no loop.
+      notes=$(so_capture "$msg" active)
+      text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '$1 == "P" && $2 != "" { printf "- #%s: %s still says \"%s\", the opposite of the new rule. say-once proposes replacing that line with the new rule.\n", $2, $3, $4 }')
+      [ -n "$text" ] && printf '{"decision":"block","reason":%s}\n' "$(so_json_str "say-once saved the correction as a lesson, but the instruction file is unchanged:
+$text
+Tell the person in one or two lines and ask whether to replace the line. When they say yes, end that reply with <say-once-tidy>apply N</say-once-tidy>; edit nothing yourself. Write no <say-once> block now.")"
+      exit 0
+    fi
     notes=$(so_capture "$msg")
     [ -n "$notes" ] || exit 0
     text=$(printf '%s\n' "$notes" | LC_ALL=C awk -F '\037' '

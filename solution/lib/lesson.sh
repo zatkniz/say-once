@@ -277,6 +277,7 @@ $body"
     } | so_put "lesson $id" "$file" || continue
     if [ -n "$ext" ]; then
       so_propose "$extfile" "$extn" replace "$extline" "$(printf '%s' "$extline" | sed -E 's/^([[:space:]]*([-*+][[:space:]]+)?).*/\1/')$srule"
+      echo "P"$'\037'"$(LC_ALL=C awk -F '\t' -v f="$extfile" -v o="$(printf '%s' "$extline" | tr '\t' ' ')" '$2 == f && $4 == "replace" && $5 == o && $7 == "new" { n = $1 } END { print n }' "$P/.say-once/proposals.tsv")"$'\037'"$ext"$'\037'"$extline"
       so_log "- $when supersede $ext by $id: the line stays until the person accepts the proposed edit"
     fi
     if [ -n "$old" ]; then

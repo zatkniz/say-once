@@ -1,5 +1,5 @@
 #!/bin/bash
-# say-once-tidy PROJECT list | apply N... | reject N...   The /say-once:tidy shortcut.
+# say-once-tidy PROJECT list | apply N [keep L]... | reject N...   The /say-once:tidy shortcut.
 SO_ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 . "$SO_ROOT/lib/json.sh" && . "$SO_ROOT/lib/scrub.sh" && . "$SO_ROOT/lib/gate.sh" && . "$SO_ROOT/lib/scope.sh" &&
   . "$SO_ROOT/lib/lesson.sh" && . "$SO_ROOT/lib/enforce.sh" && . "$SO_ROOT/lib/expire.sh" && . "$SO_ROOT/lib/stale.sh" && . "$SO_ROOT/lib/adopt.sh" && . "$SO_ROOT/lib/audit.sh" || exit 1
@@ -14,5 +14,12 @@ case "$act" in
   *) so_tidy_list; exit 0 ;;
 esac
 [ $# -gt 0 ] || { echo "say-once: which number?"; so_tidy_list; exit 1; }
-for n in $(printf '%s ' "$@" | tr -c '0-9' ' '); do so_tidy_do "$act" "$n"; done
+# N... or N keep L
+set -- $(printf '%s ' "$@" | tr 'A-Z,#' 'a-z  ')
+while [ $# -gt 0 ]; do
+  n=$1; shift
+  case "$n" in *[!0-9]*|'') continue ;; esac
+  k=""; if [ "${1:-}" = keep ]; then k=${2:-}; shift; [ $# -gt 0 ] && shift; fi
+  so_tidy_do "$act" "$n" "$k"
+done
 exit 0

@@ -54,10 +54,9 @@ so_audit_find() {
       # two rule lines that may contradict: same subject, opposite direction
       if (r) {
         c = content(n)
-        for (j = 1; j <= nr; j++) if (shared(c, CW[j]) >= 2 && neg(n) != neg(CN[j])) {
-          out("contradict", CL[j], CT[j], "", "may contradict " FILENAME " line " FNR ": " raw)
-          out("contradict", FNR, raw, "", "may contradict " CF[j] " line " CL[j] ": " CT[j])
-        }
+        # one proposal for the pair: the person keeps one line, only the other goes
+        for (j = 1; j <= nr; j++) if (CF[j] == FILENAME && shared(c, CW[j]) >= 2 && neg(n) != neg(CN[j]))
+          out("contradict", CL[j], CT[j], raw, "may contradict line " FNR)
         nr++; CW[nr] = c; CN[nr] = n; CL[nr] = FNR; CT[nr] = raw; CF[nr] = FILENAME
       }
       # a script that package.json does not have
@@ -112,7 +111,7 @@ so_proposal_words() {
   LC_ALL=C awk -F '\t' -v n="$1" '$1 == n {
     w = $2 ($3 != "" ? " line " $3 : "")
     if ($4 == "duplicate")  a = "remove " w ": \"" $5 "\" (" $9 ")"
-    else if ($4 == "contradict") a = "remove " w ": \"" $5 "\" (" $9 ")"
+    else if ($4 == "contradict") { m = $9; sub(/.*line /, "", m); a = $2 " lines " $3 " and " m " may contradict: \"" $5 "\" vs \"" $6 "\". Both stay until the person says which one to keep; only the other is removed" }
     else if ($4 == "dead")  a = ($6 != "" ? "change " w " to \"" $6 "\"" : "remove " w ": \"" $5 "\"") " (" $9 ")"
     else if ($4 == "deadpath") a = "remove " w ": \"" $5 "\" (" $9 ")"
     else if ($4 == "misplaced") a = "move " w " to " $6 ": \"" $5 "\" (" $9 ")"
@@ -152,9 +151,10 @@ so_file_write() {
   printf '%s\n' "$text" | so_put "instruction file $1" "$P/$1"
 }
 
-# so_tidy_do apply|reject N: does it, and prints what happened in one line.
+# so_tidy_do apply|reject N [KEEP]: does it, and prints what happened in one line. KEEP is the line
+# number of a contradiction to keep; the other line is removed.
 so_tidy_do() {
-  local act=$1 n=$2 row f line kind old new note status at id dest text
+  local act=$1 n=$2 keep=${3:-} row f line kind old new note status at id dest text other
   local pf="$P/.say-once/proposals.tsv"
   case "$n" in ''|*[!0-9]*) echo "say-once: no proposal number given."; return 1 ;; esac
   row=$(LC_ALL=C awk -F '\t' -v n="$n" '$1 == n' "$pf" 2>/dev/null)
@@ -180,6 +180,15 @@ so_tidy_do() {
       so_proposal_set "$n" applied; so_log "- $(date +%Y-%m-%d) apply #$n pointer $f"
       echo "say-once: #$n done, added one pointer line to $f."; return 0 ;;
   esac
+  if [ "$kind" = contradict ]; then
+    other=${note##*line }
+    case "$keep" in
+      "$line") line=$other; old=$new ;;
+      "$other") ;;
+      *) echo "say-once: #$n needs which line to keep: $f line $line (\"$old\") or line $other (\"$new\"). Nothing was removed."; return 1 ;;
+    esac
+    new=""
+  fi
   # the line, found where it was or, after other edits, by its text when that is unique
   at=$(LC_ALL=C awk -v l="$line" -v o="$old" '{ gsub(/\r$/, ""); t = $0; gsub(/\t/, " ", t) } NR == l + 0 && t == o { print NR; f = 1; exit } t == o { c++; m = NR } END { if (!f && c == 1) print m }' "$P/$f" 2>/dev/null)
   if [ -z "$at" ]; then so_proposal_set "$n" stale; echo "say-once: #$n not applied: that line changed or moved since; nothing was edited."; return 1; fi
@@ -197,23 +206,33 @@ so_tidy_do() {
   else echo "say-once: #$n done, removed $f line $at: \"$old\"."; fi
 }
 
-# so_tidy_chat MESSAGE: <say-once-tidy>apply|reject N...</say-once-tidy> in the model's reply, done
-# only when the person's last message says so: it names the number, or only one proposal is open
-# and it says yes or no. Prints what to tell the person.
+# so_tidy_chat MESSAGE: <say-once-tidy>apply|reject N [keep L] ...</say-once-tidy> in the model's reply,
+# done only when the person's last message says so: it names the number, or it is a plain yes or no
+# ("yes", "apply all"), which covers every number the model lists. A contradiction also needs the
+# person's choice of the line to keep: a plain yes is not one. Prints what to tell the person.
 so_tidy_chat() {
-  local req act nums n last open
-  last=$(tail -n 1 "$STASH/prompts" 2>/dev/null)
-  open=$(LC_ALL=C awk -F '\t' '$7 == "new"' "$P/.say-once/proposals.tsv" 2>/dev/null | grep -c .)
+  local req act w n k last assent yes no choice kind items
+  last=" $(tail -n 1 "$STASH/prompts" 2>/dev/null) "
+  yes=""; printf '%s' "$last" | grep -qE ' (yes|yeah|yep|ok|okay|sure|accept|apply|do it|go ahead|all|both|fine) ' && yes=1
+  no=""; printf '%s' "$last" | grep -qE ' (no|nope|reject|skip|none|leave it|keep them) ' && no=1
+  choice=""; printf '%s' "$last" | grep -qE ' (keep|first|second|former|latter|one|line|[0-9]+) ' && choice=1
   printf '%s\n' "$1" | LC_ALL=C sed -n 's/.*<say-once-tidy>\(.*\)<\/say-once-tidy>.*/\1/p' | while IFS= read -r req; do
-    act=$(printf '%s' "$req" | awk '{ print tolower($1) }'); nums=$(printf '%s' "$req" | tr -c '0-9' ' ')
-    case "$act" in apply|reject) ;; *) continue ;; esac
-    for n in $nums; do
-      if printf ' %s ' "$last" | grep -qE " $n " ||
-         { [ "$open" -eq 1 ] && printf ' %s ' "$last" | grep -qE ' (yes|ok|okay|sure|accept|apply|do it|go ahead|no|reject|skip|keep it|leave it) '; }; then
-        so_tidy_do "$act" "$n"
-      else
-        echo "say-once did not $act #$n: the person's last message doesn't say so. Ask them."
+    act=$(printf '%s' "$req" | awk '{ print tolower($1) }')
+    case "$act" in apply) assent=$yes ;; reject) assent=$no ;; *) continue ;; esac
+    [ "$act" = apply ] && [ -n "$no" ] && assent=""
+    # N, or N:L for "N keep L"
+    items=$(printf '%s' "$req" | tr 'A-Z,#' 'a-z  ' | awk '{ for (i = 2; i <= NF; i++) { if ($i == "keep" && i < NF) { o = o ":" $(i + 1); i++ } else if ($i ~ /^[0-9]+$/) o = o " " $i } print o }')
+    for w in $items; do
+      n=${w%%:*}; k=""; case "$w" in *:*) k=${w#*:} ;; esac
+      kind=$(LC_ALL=C awk -F '\t' -v n="$n" '$1 == n { print $4 }' "$P/.say-once/proposals.tsv" 2>/dev/null)
+      # naming which line to keep is itself the answer to a contradiction
+      if ! printf '%s' "$last" | grep -qE " $n " && [ -z "$assent" ] && ! { [ "$kind" = contradict ] && [ -n "$choice" ]; }; then
+        echo "say-once did not $act #$n: the person's last message doesn't say so. Ask them."; continue
       fi
+      if [ "$act" = apply ] && [ "$kind" = contradict ] && [ -z "$choice" ]; then
+        echo "say-once did not apply #$n: it is a contradiction, and the person hasn't said which line to keep. Ask them which one."; continue
+      fi
+      so_tidy_do "$act" "$n" "$k"
     done
   done
 }

@@ -145,3 +145,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's second part of the last job. It refines the earlier rule that say-once never rewrites those files: it still never does on its own. The pointer line is a proposal too, not written on install, because 5.1 checks `CLAUDE.md` is unchanged after both sessions.
 
 **Rests on.** Skill `!` commands with `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` (Claude Code skills docs, checked 7 Dec; not probed here). Contradiction is a word-overlap heuristic: it finds candidates and the person decides, so a wrong pair costs one rejected proposal.
+
+## 2026-12-07: a plain yes applies the list; a contradiction keeps one line; a corrected line is put to the person at once
+
+**What changed.** After the proposals are listed, "yes" or "apply all" applies every number the model lists; before, the person had to type each number. A contradiction is one proposal for the pair, applied as `apply N keep <line>`, which removes only the other line; a plain yes doesn't settle it. When a correction replaces an instruction-file line, Stop tells the model the proposal number and that the line still says the opposite, so it asks right then; with the person's yes the line is replaced.
+
+**Why.** The person's hand trial on Hello: confirming after the list was refused until they typed numbers; a contradiction came as two "remove" proposals, so accepting both left no rule; and after "don't lint with npm run lint, CI only", the lesson said it superseded CLAUDE.md line 4 while line 4 still said the opposite.
+
+**Rests on.** Stop may block again in its own follow-up turn (`stop_hook_active`); it does so only when a correction made an instruction-file proposal, and that follow-up writes no block, so it can't loop.

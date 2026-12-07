@@ -93,10 +93,18 @@ Q6="Correction: run tests with npm test, no --check-leaks, it only adds noise."
 prompt "$Q6" >/dev/null
 out=$(stop "$(blk 'Run tests with npm test, without --check-leaks.' "$Q6" 'command npm test')")
 yes_ "claude.md overlap: asks" has "$out" 'CLAUDE.md line 3'
-stop "$(blk 'Run tests with npm test, without --check-leaks.' "$Q6" 'command npm test' 'CLAUDE.md line 3')" true >/dev/null
+out=$(stop "$(blk 'Run tests with npm test, without --check-leaks.' "$Q6" 'command npm test' 'CLAUDE.md line 3')" true)
+yes_ "claude.md: the model is told the proposal right away" has "$out" '#[0-9]+'
+yes_ "claude.md: and that the line still says the opposite" has "$out" 'CLAUDE.md line 3 still says'
+
 C="$P/$L/command-npm-test.md"
 yes_ "claude.md: lesson written" [ -f "$C" ]
 yes_ "claude.md: it says what it replaces" grep -qx 'supersedes: CLAUDE.md line 3' "$C"
 yes_ "claude.md: the body names the old line" grep -q 'Replaces CLAUDE.md line 3' "$C"
 eq "claude.md: file untouched" "" "$(cmp "$P/CLAUDE.md" "$TMPDIR/claude.before" 2>&1)"
 yes_ "claude.md: an edit is proposed" grep -q 'CLAUDE.md	3	' "$P/.say-once/proposals.tsv"
+pn=$(LC_ALL=C awk -F '\t' '$4 == "replace" { print $1 }' "$P/.say-once/proposals.tsv")
+prompt "yes" >/dev/null
+stop "<say-once-tidy>apply $pn</say-once-tidy>" >/dev/null
+eq "claude.md: with the person's yes the line is replaced" "- Run tests with npm test, without --check-leaks." "$(sed -n 3p "$P/CLAUDE.md")"
+no_ "claude.md: the opposite is gone" grep -q -- '--check-leaks`' "$P/CLAUDE.md"

@@ -47,7 +47,32 @@ yes_ "duplicate: found" has "$b" 'repeat'
 yes_ "duplicate: the later line is proposed for removal" sh -c "[ -n \"\$(LC_ALL=C awk -F '\t' '\$4 == \"duplicate\" && \$3 == 10' '$P/$PR')\" ]"
 yes_ "contradiction: named" has "$b" 'contradict'
 yes_ "contradiction: both lines" sh -c "printf '%s' \"\$1\" | grep -q 'full test suite before committing' && printf '%s' \"\$1\" | grep -q 'test file you touched'" _ "$b"
-yes_ "contradiction: one proposal per line, so the person picks" sh -c "[ \$(grep -c '	contradict	' '$P/$PR') = 2 ]"
+yes_ "contradiction: one proposal for the pair" sh -c "[ \$(grep -c '	contradict	' '$P/$PR') = 1 ]"
+yes_ "contradiction: asks which to keep" has "$b" 'which .* keep'
+no_ "contradiction: never proposes removing both" has "$b" 'remove CLAUDE.md line 6'
+# a contradiction is settled by keeping one line: the other goes, never both
+P0=$P; P=$(new_project)
+printf -- '- Always run the full test suite before committing.\n- Only run the test file you touched, the full suite is too slow.\n' > "$P/CLAUDE.md"
+S=k1; start >/dev/null
+k=$(row contradict 'full test suite')
+out=$(tidy apply "$k")
+yes_ "keep: without a choice nothing is removed" has "$out" 'which line to keep'
+eq "keep: file unchanged without a choice" 2 "$(grep -c . "$P/CLAUDE.md")"
+tidy apply "$k" keep 2 >/dev/null
+eq "keep: only the kept line is left" "- Only run the test file you touched, the full suite is too slow." "$(cat "$P/CLAUDE.md")"
+# in chat: a plain yes is not a choice for a contradiction
+P=$(new_project)
+printf -- '- Always run the full test suite before committing.\n- Only run the test file you touched, the full suite is too slow.\n' > "$P/CLAUDE.md"
+S=k2; start >/dev/null
+k=$(row contradict 'full test suite')
+prompt "yes" >/dev/null
+out=$(stop "<say-once-tidy>apply $k keep 1</say-once-tidy>")
+eq "keep chat: a plain yes does not pick a line" 2 "$(grep -c . "$P/CLAUDE.md")"
+yes_ "keep chat: the model is told to ask" has "$out" 'which'
+prompt "keep the full suite one" >/dev/null
+stop "<say-once-tidy>apply $k keep 1</say-once-tidy>" >/dev/null
+eq "keep chat: the person's choice is applied" "- Always run the full test suite before committing." "$(cat "$P/CLAUDE.md")"
+P=$P0
 yes_ "dead command: test-unit flagged" sh -c "grep '	dead	' '$P/$PR' | grep -q test-unit"
 no_ "dead command: lint is not" sh -c "grep '	dead	' '$P/$PR' | grep -q 'npm run lint'"
 yes_ "dead path: test/fixtures/data.json flagged" sh -c "grep '	deadpath	' '$P/$PR' | grep -q fixtures"
@@ -81,7 +106,7 @@ yes_ "apply: marked applied" sh -c "LC_ALL=C awk -F '\t' -v n=$d '\$1 == n' '$P/
 yes_ "apply: logged" grep -q "apply #$d" "$P/.say-once/log.md"
 out=$(tidy apply "$d")
 yes_ "apply twice: refused" has "$out" 'already'
-c=$(row contradict 'test file you touched')
+c=$(row contradict 'full test suite')
 tidy reject "$c" >/dev/null
 yes_ "reject: marked" sh -c "LC_ALL=C awk -F '\t' -v n=$c '\$1 == n' '$P/$PR' | grep -q '	rejected	'"
 eq "reject: file unchanged" "$(sed '10d' "$TMPDIR/before")" "$(cat "$P/CLAUDE.md")"
@@ -109,6 +134,38 @@ prompt "ok, apply $m" >/dev/null
 stop "<say-once-tidy>apply $m</say-once-tidy>" >/dev/null
 no_ "misplaced apply: gone from lib/CLAUDE.md" grep -q 'network calls' "$P/lib/CLAUDE.md"
 yes_ "misplaced apply: added to CLAUDE.md" grep -q 'network calls' "$P/CLAUDE.md"
+
+# ---- a plain yes or "apply all" after the list means every number the model lists
+P0=$P; P=$(new_project)
+printf '{ "scripts": { "test": "mocha" } }\n' > "$P/package.json"
+printf -- '- Run `npm run test-unit` before pushing.\n- Keep each example in examples/ to a single index.js.\n- keep each example in examples/ to a single index.js\n- Use small modules.\n' > "$P/CLAUDE.md"
+S=y1; start >/dev/null
+a=$(row dead 'test-unit'); b2=$(row duplicate 'keep each')
+prompt "yes" >/dev/null
+out=$(stop "<say-once-tidy>apply $a $b2</say-once-tidy>")
+eq "plain yes: both applied" "$(printf -- '- Keep each example in examples/ to a single index.js.\n- Use small modules.')" "$(cat "$P/CLAUDE.md")"
+P=$(new_project)
+printf '{ "scripts": { "test": "mocha" } }\n' > "$P/package.json"
+printf -- '- Run `npm run test-unit` before pushing.\n- Keep each example in examples/ to a single index.js.\n- keep each example in examples/ to a single index.js\n' > "$P/CLAUDE.md"
+S=y2; start >/dev/null
+a=$(row dead 'test-unit'); b2=$(row duplicate 'keep each')
+prompt "apply all of them" >/dev/null
+stop "<say-once-tidy>apply $a $b2</say-once-tidy>" >/dev/null
+eq "apply all: both applied" "- Keep each example in examples/ to a single index.js." "$(cat "$P/CLAUDE.md")"
+P=$(new_project)
+printf '{ "scripts": { "test": "mocha" } }\n' > "$P/package.json"
+printf -- '- Run `npm run test-unit` before pushing.\n' > "$P/CLAUDE.md"
+S=y3; start >/dev/null
+a=$(row dead 'test-unit')
+prompt "what does that mean?" >/dev/null
+stop "<say-once-tidy>apply $a</say-once-tidy>" >/dev/null
+eq "no assent: nothing applied" 1 "$(grep -c test-unit "$P/CLAUDE.md")"
+prompt "no, leave it" >/dev/null
+stop "<say-once-tidy>apply $a</say-once-tidy>" >/dev/null
+eq "a no never applies" 1 "$(grep -c test-unit "$P/CLAUDE.md")"
+stop "<say-once-tidy>reject $a</say-once-tidy>" >/dev/null
+yes_ "a no rejects" sh -c "LC_ALL=C awk -F '\t' -v n=$a '\$1 == n' '$P/$PR' | grep -q '	rejected	'"
+P=$P0
 
 # ---- the pointer line: proposed once say-once holds a lesson
 mkdir -p "$P/.say-once/lessons"
