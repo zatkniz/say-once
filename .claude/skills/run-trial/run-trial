@@ -259,7 +259,8 @@ eval_kind() {  # kind args -> 0 pass, 1 fail, 2 cannot tell (never inverted by n
       fi ;;
     ran|passed|failed|denied)
       stream_ready || return 2; cmds_evidence; EVID="$REPLY"
-      if [ "$kind" = ran ]; then cmd_table | cut -f2- | grep -qE -- "$rest"
+      # ran: every call that ran, failed or not. A call a hook denied never ran.
+      if [ "$kind" = ran ]; then cmd_table | awk -F'\t' '$1!="denied"' | cut -f2- | grep -qE -- "$rest"
       else
         local want="$kind"; [ "$kind" = passed ] && want=ok
         cmd_table | awk -F'\t' -v w="$want" '$1==w' | cut -f2- | grep -qE -- "$rest"

@@ -209,3 +209,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** The person's demo on 8 Dec: "run the unit tests with npm run test:unit" failed, and Claude listed the scripts and asked "which do you want?". With no working call in that turn nothing paired, so the next session ran `npm run test:unit` again and failed; the lesson only appeared then. Pairing worked as designed; the gap was that it waited for Claude to happen to try the fix. The person: make it search for the solution and learn it.
 
 **Rests on.** PostToolUseFailure `additionalContext`, documented as reaching Claude next to the error (Claude Code hooks docs, checked 8 Dec); Stop `decision: block` and `stop_hook_active` (#9). The follow-up can't loop: it never asks twice in a turn.
+
+## 2026-12-08: every part of a call is checked for the fix; the runner's `ran` skips denied calls
+
+**What changed.** The failure pairing checks every part of a successful call that does work, in order, and skips parts that only list or describe; before, only the last such part was looked at. The run-trial skill's `ran` check now counts only calls that ran: a call a hook denied is left out (`denied` and `alldenied` still see it).
+
+**Why.** The person's 4.1 run on 8 Dec (trials 4.1/20261208T162520, 2 of 3): in try 2 the working call was `npm install 2>&1 | tail -15; git status --short`, and only `git status` was checked, so no lesson was written. In the run before (4.1/20261208T162116, try 3) session 2's `rm -rf node_modules && npm ci` was denied by the lesson, which is the lesson working, but `not ran npm ci` failed because `ran` counted the denied call.
+
+**Rests on.** `.claude/skills/run-trial/ran-denied.test` and failure.test.sh. No scenario relies on `ran` matching a denied call: every `expect ran` names a call meant to run.

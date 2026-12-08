@@ -330,3 +330,23 @@ S=sf6; start >/dev/null
 prompt "run npm run lint:all" >/dev/null
 out=$(hook PostToolUse "{\"session_id\":\"$S\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"npm run lint:all 2>&1 | tail -20\"},\"tool_response\":{\"stdout\":\"npm error Missing script: \\\"lint:all\\\"\",\"stderr\":\"\"}}")
 yes_ "search: behind a pipe, the same context" has "$out" '"hookEventName":"PostToolUse".*yourself'
+
+# ---- the working call is one part of a longer call: every part is checked against the failure
+#      (4.1 trial, 8 Dec, try 2: "npm install 2>&1 | tail -15; git status --short")
+P=$(new_project); S=seg1
+start >/dev/null
+prompt "Do a clean install of the dependencies with npm ci." >/dev/null
+fail "npm ci" "$CI_ERR" >/dev/null
+ok "npm install 2>&1 | tail -15; git status --short" >/dev/null
+yes_ "segments: the npm part of a longer call pairs" [ -f "$P/$L/command-npm-ci.md" ]
+yes_ "segments: worked is that part" grep -qx 'worked: npm install' "$P/$L/command-npm-ci.md"
+S=seg2; start >/dev/null
+prompt "run npm run test:unit" >/dev/null
+fail "npm run test:unit" "$MISS_ERR" >/dev/null
+ok "cd test && ls; npm test 2>&1 | tail -5" >/dev/null
+yes_ "segments: a fix after other parts pairs too" grep -qx 'worked: npm test' "$P/$L/command-npm-run-test-unit.md"
+S=seg3; start >/dev/null
+prompt "run npm run test:e2e" >/dev/null
+fail "npm run test:e2e" "$(printf '%s' "$MISS_ERR" | sed 's/test:unit/test:e2e/')" >/dev/null
+ok "npm run; npm test 2>&1 | tail -5" >/dev/null
+yes_ "segments: a listing part is skipped, the fix after it pairs" grep -qx 'worked: npm test' "$P/$L/command-npm-run-test-e2e.md"

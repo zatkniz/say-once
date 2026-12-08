@@ -9,12 +9,12 @@
 
 SO_FILTERS=',cd,pushd,popd,export,set,source,.,true,false,echo,printf,tail,head,grep,egrep,sed,awk,cat,tee,less,more,wc,sort,uniq,cut,tr,jq,column,'
 
-# so_fail_seg COMMAND: the segment that did the work: the last one that is not cd, an echo or a
-# filter like tail or grep; the last segment if every one is.
-so_fail_seg() {
+# so_fail_segs COMMAND: the segments that do work, in order, redirects dropped: every one that is not
+# cd, an echo or a filter like tail or grep; the last segment if every one is.
+so_fail_segs() {
   printf '%s' "$1" | so_segments | LC_ALL=C awk -v f="$SO_FILTERS" '
-    { last = $0; t = $1; if (index(f, "," t ",") == 0) pick = $0 }
-    END { print (pick != "" ? pick : last) }' |
+    { last = $0; t = $1; if (index(f, "," t ",") == 0) { n++; P[n] = $0 } }
+    END { if (n) for (i = 1; i <= n; i++) print P[i]; else print last }' |
     LC_ALL=C awk '{ out = ""
       for (i = 1; i <= NF; i++) {
         # so_segments splits 2>&1 into "2" and ">&1": the number belongs to the redirect
@@ -25,6 +25,8 @@ so_fail_seg() {
       }
       print out }'
 }
+# so_fail_seg COMMAND: the segment that did the work: the last of so_fail_segs.
+so_fail_seg() { so_fail_segs "$1" | tail -n 1; }
 
 # so_head SEGMENT: the tool and its subcommand, up to the first flag, path or = word; two words
 # after the tool at most, three after run, run-script or exec, so a script name is kept.
@@ -139,10 +141,25 @@ $out"
     fi ;;
   esac
   [ -s "$STASH/failures" ] || return 0
-  seg=$(so_fail_seg "$cmd"); [ -n "$seg" ] || return 0
-  tool=${seg%% *}; head=$(so_head "$seg")
-  rec=$(LC_ALL=C awk -F '\037' -v t="$tool" '$1 == t { r = $0 } END { print r }' "$STASH/failures")
+  # Every part of the call that does work is checked, in order: the working call can sit anywhere
+  # in a longer one (4.1: "npm install 2>&1 | tail -15; git status --short"). The first part whose
+  # tool has a stashed failure decides.
+  rec=""
+  while IFS= read -r seg; do
+    [ -n "$seg" ] || continue
+    tool=${seg%% *}
+    rec=$(LC_ALL=C awk -F '\037' -v t="$tool" '$1 == t { r = $0 } END { print r }' "$STASH/failures")
+    [ -n "$rec" ] || continue
+    # a part that only lists or describes is skipped: a later part may be the fix
+    fhead=$(printf '%s' "$rec" | cut -d $'\037' -f2); head=$(so_head "$seg")
+    case " $seg " in *" -h "*|*" --help "*|*" help "*|*" --version "*|*" -v "*|*" -V "*) rec=""; continue ;; esac
+    case "$fhead" in "$head "*) rec=""; continue ;; esac
+    break
+  done <<EOF
+$(so_fail_segs "$cmd")
+EOF
   [ -n "$rec" ] || return 0
+  head=$(so_head "$seg")
   IFS=$'\037' read -r ftool fhead fseg fkey <<EOF
 $rec
 EOF

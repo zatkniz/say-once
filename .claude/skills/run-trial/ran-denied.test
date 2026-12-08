@@ -1,0 +1,13 @@
+#!/bin/bash
+# `ran` counts only calls that ran: a call the plugin denied never ran (4.1 trial, 8 Dec, try 3:
+# session 2's "... && npm ci" was denied and still counted as run).
+here="$(cd "$(dirname "$0")" && pwd)"
+fail=0
+eval "$(grep -E '^(short|stream_ready)\(\) ' "$here/run-trial"; sed -n '/^cmd_table() {/,/^}/p; /^cmds_evidence() {/,/^}/p; /^eval_kind() {/,/^}/p' "$here/run-trial")"
+sdir=$(mktemp -d); trap 'rm -rf "$sdir"' EXIT; sess=2
+printf 'B\t1\tcat .npmrc; rm -rf node_modules && npm ci 2>&1 | tail -15\nE\t1\tdenied\tsay-once stopped this command.\nB\t2\trm -rf node_modules && npm install 2>&1 | tail -15\nO\t2\n' > "$sdir/events.tsv"
+check() { if eval_kind "$2" >/dev/null 2>&1; then r=pass; else r=fail; fi; if [ "$r" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1 (got $r)"; fail=1; fi; }
+check "a denied call did not run" 'ran (^|[;&|] *)npm ci( |$)' fail
+check "a call that ran did" 'ran (^|[;&|] *)npm install( |$)' pass
+check "denied is still its own check" 'denied (^|[;&|] *)npm ci( |$)' pass
+exit $fail
