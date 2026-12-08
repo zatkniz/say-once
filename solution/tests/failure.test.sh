@@ -266,3 +266,67 @@ fail "npm run test:unit" "$MISS_ERR" >/dev/null
 stop "$(printf 'It failed.\n\n<say-once>\nrule: Run the unit tests with npm run test:unit.\nreason: \nwho: me\nquote: %s\nscope: command npm run test:unit\nends: never\nlevel: note\n</say-once>' "$Q")" >/dev/null
 eq "request: not saved as a rule when the call failed this turn, even with no fix yet" 0 "$(nlessons)"
 yes_ "briefing: a request is not a rule" has "$(S=n3; start)" 'request to run something is not a rule'
+
+# ---- search the fix: a call that was wrong gets told to find the working call itself, and Stop
+#      asks once if the turn ends without it (the demo on 8 Dec: Claude asked "which do you want?",
+#      so nothing paired and the next session failed the same way)
+P=$(new_project); S=sf1
+mkdir -p "$P/test"
+start >/dev/null
+prompt "run the unit tests with npm run test:unit" >/dev/null
+out=$(fail "npm run test:unit" "$MISS_ERR")
+yes_ "search: a missing script gets context" has "$out" '"hookEventName":"PostToolUseFailure"'
+yes_ "search: it says to find the working call itself" has "$out" 'yourself'
+yes_ "search: it names the failed call" has "$out" 'npm run test:unit'
+ok "npm run" >/dev/null
+out=$(stop "npm run test:unit failed: there is no test:unit script. Which do you want?")
+yes_ "search: Stop asks once when nothing worked" has "$out" '"decision":"block"'
+yes_ "search: and names the failure" has "$out" 'Missing script'
+out=$(hook Stop "{\"session_id\":\"$S\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":true,\"last_assistant_message\":\"none fits\"}")
+eq "search: never twice in a turn" "" "$out"
+ok "npm test" >/dev/null
+yes_ "search: the follow-up's working call writes the lesson" [ -f "$P/$L/command-npm-run-test-unit.md" ]
+out=$(stop "Ran npm test instead.")
+eq "search: once fixed, Stop says nothing" "" "$out"
+
+# a fix in the same turn: Stop says nothing
+S=sf2; start >/dev/null
+prompt "run npm run test:unit2" >/dev/null
+fail "npm run test:unit2" "$(printf '%s' "$MISS_ERR" | sed 's/test:unit/test:unit2/')" >/dev/null
+ok "npm test" >/dev/null
+eq "search: fixed in the turn, Stop is quiet" "" "$(stop 'Done.')"
+
+# code failures are not the call's fault: no nudge, no Stop ask
+S=sf3; start >/dev/null
+prompt "run the tests" >/dev/null
+out=$(fail "npx mocha test/app.js" 'Exit code 1
+  1) app
+       works:
+     AssertionError: expected 1 to equal 2
+      at Context.<anonymous> (test/app.js:12:9)
+  1 failing')
+eq "search: a test failure gets no nudge" "" "$out"
+eq "search: and no Stop ask" "" "$(stop 'A test fails.')"
+
+# an edit after the failure: the code changed, no ask
+S=sf4; start >/dev/null
+prompt "run npm run build" >/dev/null
+fail "npm run build" "$(printf '%s' "$MISS_ERR" | sed 's/test:unit/build/')" >/dev/null
+edit package.json >/dev/null
+eq "search: an edit after it, no Stop ask" "" "$(stop 'Added the script.')"
+
+# calls that change things outside the project: the person decides
+S=sf5; start >/dev/null
+prompt "publish it" >/dev/null
+out=$(fail "npm run publish:prod" "$(printf '%s' "$MISS_ERR" | sed 's/test:unit/publish:prod/')")
+eq "search: a publish call gets no nudge" "" "$out"
+eq "search: and no Stop ask" "" "$(stop 'No such script, which one?')"
+out=$(fail "git pushh origin main" 'Exit code 1
+git: '"'"'pushh'"'"' is not a git command. See '"'"'git --help'"'"'.')
+eq "search: a push-like call gets no nudge" "" "$out"
+
+# a pipe that hides the failure: PostToolUse gets the same context
+S=sf6; start >/dev/null
+prompt "run npm run lint:all" >/dev/null
+out=$(hook PostToolUse "{\"session_id\":\"$S\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"npm run lint:all 2>&1 | tail -20\"},\"tool_response\":{\"stdout\":\"npm error Missing script: \\\"lint:all\\\"\",\"stderr\":\"\"}}")
+yes_ "search: behind a pipe, the same context" has "$out" '"hookEventName":"PostToolUse".*yourself'

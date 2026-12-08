@@ -96,12 +96,15 @@ case "$event" in
     [ -n "$ctx" ] && printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' "$(so_json_str "$ctx")"
     ;;
   PostToolUseFailure)
-    so_fail_stash
+    ctx=$(so_fail_stash)
+    [ -n "$ctx" ] && printf '{"hookSpecificOutput":{"hookEventName":"PostToolUseFailure","additionalContext":%s}}\n' "$(so_json_str "$ctx")"
     ;;
   PostToolUse)
     case "$(printf '%s' "$input" | so_json_get tool_name)" in
-      Bash) so_fail_pair; exit 0 ;;
-      Write|Edit|MultiEdit|NotebookEdit) rm -f "$STASH/failures" ;;   # the code changed: a later success isn't the call's doing
+      Bash) ctx=$(so_fail_pair)
+            [ -n "$ctx" ] && printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":%s}}\n' "$(so_json_str "$ctx")"
+            exit 0 ;;
+      Write|Edit|MultiEdit|NotebookEdit) rm -f "$STASH/failures" "$STASH/searchfix" ;;   # the code changed: a later success isn't the call's doing
     esac
     f=$(printf '%s' "$input" | so_json_get file_path) || f=$(printf '%s' "$input" | so_json_get notebook_path) || exit 0
     f=$(so_rel "$f"); [ -n "$f" ] || exit 0
@@ -109,6 +112,16 @@ case "$event" in
     ;;
   Stop)
     msg=$(printf '%s' "$input" | so_json_get last_assistant_message) || exit 0
+    # a call that was wrong and never fixed this turn: one follow-up to find the working call
+    if [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" != true ]; then
+      un=$(so_fail_unsolved)
+      if [ -n "$un" ]; then
+        case "$msg" in *"<say-once>"*|*"<say-once-tidy>"*) ;; *)
+          printf '{"decision":"block","reason":%s}\n' "$(so_json_str "$un")"; exit 0 ;; esac
+      fi
+    else
+      rm -f "$STASH/searchfix"
+    fi
     case "$msg" in *"<say-once-tidy>"*)
       [ "$(printf '%s' "$input" | so_json_get stop_hook_active)" = true ] && exit 0
       done_=$(so_tidy_chat "$msg")

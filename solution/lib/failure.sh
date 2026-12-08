@@ -91,6 +91,35 @@ so_fail_record() {
   printf '%s\n' "$rec" | so_put "failure stash" "$STASH/lastfail"
   printf '%s\n' "$err" | so_fail_noise && return 0
   printf '%s\n' "$rec" | so_put "failure stash" "$STASH/failures" append
+  # The call was wrong (a missing script, an unknown command): Claude finds the call that works
+  # itself, so the pairing below can learn it in this turn. Not for calls that change things outside
+  # the project: there the person decides. Stop asks once if the turn ends without it.
+  printf '%s\n' "$err" | so_fail_wrongcall || return 0
+  case " $seg " in *" publish"*|*" push"*|*" deploy"*|*" release"*|*" rm "*|*" delete"*|*" destroy"*|*" drop"*|*" reset"*|*" migrate"*) return 0 ;; esac
+  printf '%s\n' "$rec" | so_put "failure stash" "$STASH/searchfix" append
+  printf 'say-once: `%s` failed because of how it was called, not because of the code: %s\nFind the call that works yourself instead of asking the person: for a missing script, list the scripts (`npm run`) or read package.json; for an unknown command or option, check `--help`. Run the one closest to what was asked and say in one line which one you used. Ask the person only if none fits. say-once keeps the call that works for next time.' "$seg" "$key"
+}
+
+# so_fail_wrongcall < ERROR: true when the error says the call itself was wrong, not the code: a
+# missing script, an unknown command or option, a tool that isn't there, npm's usage errors.
+so_fail_wrongcall() {
+  LC_ALL=C grep -qiE '[Mm]issing script|command not found|[Uu]nknown (command|option)|^error Command ".*" not found|ERR_PNPM_NO_SCRIPT|EUSAGE|is not a [a-z-]+ command|can only install with an existing'
+}
+
+# so_fail_unsolved: Stop. The wrong calls Claude was told to fix themselves that still have no working
+# call this turn, and no edit since. Prints the text for one follow-up, once: the list goes with it.
+so_fail_unsolved() {
+  local rec tool head seg key text=""
+  [ -s "$STASH/searchfix" ] && [ -s "$STASH/failures" ] || { rm -f "$STASH/searchfix"; return 0; }
+  while IFS=$'\037' read -r tool head seg key; do
+    [ -n "$tool" ] || continue
+    LC_ALL=C awk -F '\037' -v t="$tool" -v h="$head" '$1 == t && $2 == h { f = 1 } END { exit !f }' "$STASH/failures" || continue
+    text="$text- \`$seg\` failed: $key
+"
+  done < "$STASH/searchfix"
+  rm -f "$STASH/searchfix"
+  [ -n "$text" ] || return 0
+  printf 'say-once: these calls failed because of how they were called, and no call that works was run this turn:\n%sFind the working call yourself and run it (list the scripts with `npm run`, check `--help`), then say in one line which one you used. If none fits what was asked, say so in one line. Write no <say-once> block for this.' "$text"
 }
 
 # so_fail_pair: PostToolUse on Bash. A success pairs with the last stashed failure of its tool when
@@ -180,7 +209,7 @@ so_fail_lesson() {
 # turn, and prints a reminder when the prompt names its tool.
 so_fail_turn() {
   local rec tool head seg key
-  rm -f "$STASH/failures" "$STASH/explain"
+  rm -f "$STASH/failures" "$STASH/explain" "$STASH/searchfix"
   [ -s "$STASH/lastfail" ] || return 0
   rec=$(cat "$STASH/lastfail"); rm -f "$STASH/lastfail"
   printf '%s\n' "$rec" | so_put "failure stash" "$STASH/explain"

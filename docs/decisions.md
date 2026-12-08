@@ -201,3 +201,11 @@ Why something changed: a scenario's check, a design choice, a rule of the build.
 **Why.** 1.2 went 2 of 3 on the rerun (trials 1.2/20261207T213014). In the failed try the model wrote `who: Maria` and quoted only "new examples use async route handlers...", leaving out "Maria and I agreed", so the rule, which read only the quote, never saw "I". The person's rule: work out who from their whole message.
 
 **Rests on.** The quote check, which finds the message; the stash is deleted at SessionEnd like the rest.
+
+## 2026-12-08: a call that was wrong is fixed by Claude in the same turn, so the lesson is learned there
+
+**What changed.** After a failure whose error says the call was wrong (missing script, unknown command or option, a missing tool, npm usage errors), PostToolUseFailure (or PostToolUse, for a failure behind a pipe) tells Claude to find the call that works itself, run the closest one and say which, and to ask the person only if none fits. If the turn ends with that failure unpaired and no edit since, Stop blocks once. Calls that change things outside the project are left to the person. When several calls could fit, Claude picks the closest and says which it used; the person can correct it.
+
+**Why.** The person's demo on 8 Dec: "run the unit tests with npm run test:unit" failed, and Claude listed the scripts and asked "which do you want?". With no working call in that turn nothing paired, so the next session ran `npm run test:unit` again and failed; the lesson only appeared then. Pairing worked as designed; the gap was that it waited for Claude to happen to try the fix. The person: make it search for the solution and learn it.
+
+**Rests on.** PostToolUseFailure `additionalContext`, documented as reaching Claude next to the error (Claude Code hooks docs, checked 8 Dec); Stop `decision: block` and `stop_hook_active` (#9). The follow-up can't loop: it never asks twice in a turn.
